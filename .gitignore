@@ -58,3 +58,13 @@ falconvpn_admin/..venv_old_broken/*
 /falconvpn_admin/.venv/*
 /falconvpn_bot/.venv/
 /falconvpn_bot/.venv/*
+# bot secrets / runtime
+falconvpn_bot/.env
+falconvpn_bot/.env.*
+falconvpn_bot/.bot.lock
+falconvpn_bot/data/
+falconvpn_bot/.git.bak_nested/
+*.rar
+
+_falconvpn_bot_git_backup/
+
