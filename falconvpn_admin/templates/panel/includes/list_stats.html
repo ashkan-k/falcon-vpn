@@ -1,0 +1,11 @@
+{% load jalali_tags %}
+{% if list_stats %}
+<div class="list-stats">
+  {% for item in list_stats_items %}
+  <div class="list-stat-card">
+    <div class="list-stat-label">{{ item.label }}</div>
+    <div class="list-stat-value">{{ item.value }}{% if item.suffix %} <small>{{ item.suffix }}</small>{% endif %}</div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}

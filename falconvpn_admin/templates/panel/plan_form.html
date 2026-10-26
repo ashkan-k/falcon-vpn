@@ -1,0 +1,52 @@
+{% extends "panel/base.html" %}
+{% block title %}Falcon VPN | {% if is_edit %}ویرایش پلن{% else %}پلن جدید{% endif %}{% endblock %}
+{% block content %}
+<div class="page-header page-header-with-back">
+  {% url 'panel:plans' as plans_url %}
+  {% include "panel/includes/back_link.html" with back_url=plans_url back_label="بازگشت به پلن‌ها" %}
+  <div>
+    <h1 class="page-title">{% if is_edit %}ویرایش پلن{% else %}پلن جدید{% endif %}</h1>
+    <p class="page-subtitle">{% if is_edit %}شناسه {{ form.plan_id }}{% else %}شناسه بعد از ساخت عوض نمی‌شود{% endif %}</p>
+  </div>
+</div>
+<div class="card" style="max-width:640px">
+  <div class="card-body">
+    <form method="post">{% csrf_token %}
+      {% if not is_edit %}
+      <div class="form-group">
+        <label class="form-label">شناسه پلن</label>
+        <input class="form-input" type="text" name="plan_id" value="{{ form.plan_id }}" required placeholder="plan_10g" dir="ltr">
+      </div>
+      {% else %}
+      <input type="hidden" name="plan_id" value="{{ form.plan_id }}">
+      {% endif %}
+      <div class="form-group">
+        <label class="form-label">نام نمایشی</label>
+        <input class="form-input" name="name" value="{{ form.name }}" required>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">حجم (گیگ)</label><input class="form-input" type="number" name="data_limit_gb" value="{{ form.data_limit_gb }}" min="1" required></div>
+        <div class="form-group"><label class="form-label">مدت (روز)</label><input class="form-input" type="number" name="days" value="{{ form.days }}" min="1" required></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">قیمت (تومان)</label><input class="form-input" type="number" name="price" value="{{ form.price }}" min="1" required></div>
+        <div class="form-group"><label class="form-label">ایموجی</label><input class="form-input" name="emoji" value="{{ form.emoji }}" maxlength="8"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">ترتیب</label><input class="form-input" type="number" name="sort_order" value="{{ form.sort_order }}" min="0"></div>
+        <div class="form-group">
+          <label class="form-label">وضعیت</label>
+          <select class="form-select" name="is_active">
+            <option value="1" {% if form.is_active %}selected{% endif %}>فعال</option>
+            <option value="0" {% if not form.is_active %}selected{% endif %}>غیرفعال</option>
+          </select>
+        </div>
+      </div>
+      <div class="action-bar">
+        <button class="btn btn-primary">ذخیره</button>
+        <a class="btn btn-ghost" href="{% url 'panel:plans' %}">انصراف</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

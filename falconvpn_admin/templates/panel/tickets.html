@@ -1,0 +1,45 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | تیکت‌ها{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">تیکت‌ها</h1>
+    <p class="page-subtitle">تیکت باز منتظر جواب شماست. بعد از پاسخ می‌رود به پاسخ‌داده‌شده.</p>
+  </div>
+</div>
+<div class="tabs">
+  <a class="tab-item {% if status == 'open' %}active{% endif %}" href="?status=open">باز ({{ counts.open|fa }})</a>
+  <a class="tab-item {% if status == 'answered' %}active{% endif %}" href="?status=answered">پاسخ داده شده ({{ counts.answered|fa }})</a>
+  <a class="tab-item {% if status == 'closed' %}active{% endif %}" href="?status=closed">بسته ({{ counts.closed|fa }})</a>
+</div>
+<div class="card">
+  <div class="table-wrapper">
+    <table class="data-table data-table-dense">
+      <thead><tr><th class="col-row">#</th><th class="col-id">شناسه</th><th class="col-user">کاربر</th><th class="col-subject">موضوع</th><th class="col-status">وضعیت</th><th class="col-date">به‌روز</th><th class="col-actions">عملیات</th></tr></thead>
+      <tbody>
+        {% for t in tickets %}
+        <tr>
+          <td class="col-row">{{ forloop.counter|fa }}</td>
+          <td class="col-id">#{{ t.id|fa }}</td>
+          <td class="col-user"><a href="{% url 'panel:user_detail' t.user_id %}">{{ t.user_id|fa }}</a></td>
+          <td class="col-subject" title="{{ t.subject }}">{{ t.subject }}</td>
+          <td class="col-status">{% include "panel/includes/ticket_status.html" with ticket=t %}</td>
+          <td class="col-date">{{ t.updated_at|jdate }}</td>
+          <td class="col-actions">
+            <div class="table-actions">
+              <a class="btn-icon-only" href="{% url 'panel:ticket_detail' t.id %}" title="مشاهده">{% include "panel/includes/action_icons.html" with kind="view" %}</a>
+              {% if t.status == 'open' %}
+              <form method="post" action="{% url 'panel:ticket_answered' t.id %}" data-swal-confirm="تیکت #{{ t.id }} به پاسخ‌داده‌شده تغییر کند؟">{% csrf_token %}
+                <button class="btn-icon-only success" type="submit" title="پاسخ‌داده‌شده">{% include "panel/includes/action_icons.html" with kind="check" %}</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% empty %}<tr><td colspan="7"><div class="empty-state">تیکتی در این فهرست نیست.</div></td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

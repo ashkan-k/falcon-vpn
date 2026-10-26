@@ -1,0 +1,183 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | داشبورد{% endblock %}
+{% block content %}
+<div class="welcome-card">
+  <h2>سلام، {{ request.user.get_username }}</h2>
+  <p>خلاصه فروش، سفارش‌ها و سلامت سرویس Falcon VPN</p>
+</div>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-icon"><svg viewBox="0 0 24 24"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></div>
+    <div class="stat-label">درآمد امروز</div>
+    <div class="stat-value">{{ stats.revenue_today|toman }}</div>
+    <div class="stat-sub">تومان</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon green"><svg viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg></div>
+    <div class="stat-label">درآمد این ماه</div>
+    <div class="stat-value">{{ revenue_month|default:0|toman }}</div>
+    <div class="stat-sub">میانگین سفارش {{ avg_ticket|default:0|toman }} تومان</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon amber"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></div>
+    <div class="stat-label">سفارش در انتظار</div>
+    <div class="stat-value">{{ stats.pending|fa }}</div>
+    <div class="stat-sub">{{ stats.with_receipt|fa }} رسید منتظر بررسی</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon blue"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></div>
+    <div class="stat-label">کاربران فعال</div>
+    <div class="stat-value">{{ stats.users_active|fa }}</div>
+    <div class="stat-sub">+{{ new_users_week|default:0|fa }} کاربر در ۷ روز</div>
+  </div>
+</div>
+
+<div class="quick-grid">
+  <a class="quick-card" href="{% url 'panel:receipts' %}"><div class="quick-value">{{ stats.with_receipt|fa }}</div><div class="quick-label">رسید در انتظار</div></a>
+  <a class="quick-card" href="{% url 'panel:orders' %}?tab=unpaid"><div class="quick-value">{{ stats.pending|fa }}</div><div class="quick-label">پرداخت‌نشده</div></a>
+  <a class="quick-card" href="{% url 'panel:orders' %}?tab=paid"><div class="quick-value">{{ stats.paid|fa }}</div><div class="quick-label">پرداخت‌شده</div></a>
+  <a class="quick-card" href="{% url 'panel:orders' %}"><div class="quick-value">{{ orders_week|default:0|fa }}</div><div class="quick-label">فروش ۷ روز</div></a>
+  <a class="quick-card" href="{% url 'panel:users' %}"><div class="quick-value">{{ stats.users_total|fa }}</div><div class="quick-label">کل کاربران</div></a>
+  <a class="quick-card" href="{% url 'panel:tickets' %}"><div class="quick-value">{{ open_tickets|default:0|fa }}</div><div class="quick-label">تیکت باز</div></a>
+</div>
+
+<div class="dashboard-charts-grid">
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">درآمد ۱۴ روز اخیر</span>
+      <span class="card-badge">کل {{ stats.revenue|toman }} تومان</span>
+    </div>
+    <div class="chart-container">
+      <div class="bar-chart">
+        {% for item in chart %}
+        <div class="bar-item">
+          <span class="bar-value">{{ item.amount|toman }}</span>
+          <div class="bar" style="height: {{ item.width }}%"></div>
+          <span class="bar-label">{{ item.label }}</span>
+        </div>
+        {% empty %}
+        <div class="empty-state">داده‌ای برای نمودار نیست.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><span class="card-title">وضعیت سفارش‌ها</span></div>
+    <div class="card-body">
+      <div class="status-bars">
+        {% for item in status_chart %}
+        <div class="status-bar-row">
+          <div class="status-bar-meta">
+            <span>{{ item.label }}</span>
+            <strong>{{ item.count|fa }}</strong>
+          </div>
+          <div class="status-bar-track"><div class="status-bar-fill tone-{{ item.tone }}" style="width:{{ item.width }}%"></div></div>
+        </div>
+        {% empty %}
+        <div class="empty-state">سفارشی ثبت نشده.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="dashboard-charts-grid mb-24">
+  <div class="card">
+    <div class="card-header"><span class="card-title">پرفروش‌ترین پلن‌ها</span></div>
+    <div class="card-body">
+      <div class="plan-rank-list">
+        {% for item in plan_chart %}
+        <div class="plan-rank-item">
+          <div class="plan-rank-index">{{ forloop.counter|fa }}</div>
+          <div class="plan-rank-body">
+            <div class="plan-rank-top">
+              <span class="plan-rank-name">{{ item.label }}</span>
+              <span class="plan-rank-count">{{ item.count|fa }} فروش</span>
+            </div>
+            <div class="status-bar-track"><div class="status-bar-fill tone-info" style="width:{{ item.width }}%"></div></div>
+          </div>
+        </div>
+        {% empty %}
+        <div class="empty-state">هنوز فروش پرداخت‌شده‌ای نیست.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><span class="card-title">وضعیت سرویس‌ها</span></div>
+    <div class="card-body">
+      <div class="service-status-grid" style="grid-template-columns:1fr">
+        {% for beat in health %}
+        <div class="service-status-item">
+          <div class="service-dot {% if beat.ok %}green{% else %}red{% endif %}"></div>
+          <span class="service-name">{% if beat.name == 'bot' %}ربات تلگرام{% elif beat.name == 'xray' %}پورت ۴۴۳{% elif beat.name == 'marzban' %}پنل مرزبان{% else %}{{ beat.name }}{% endif %}</span>
+          <span class="service-status-text {% if beat.ok %}text-success{% else %}text-danger{% endif %}">{% if beat.ok %}فعال{% else %}خطا{% endif %}</span>
+        </div>
+        {% empty %}
+        <div class="empty-state">هنوز بررسی سلامت ثبت نشده.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-24">
+  <div class="card-header">
+    <span class="card-title">رسیدهای در انتظار بررسی</span>
+    <a href="{% url 'panel:receipts' %}" class="card-badge">مشاهده همه</a>
+  </div>
+  <div class="card-body">
+    <div class="receipt-grid">
+      {% for order in pending_receipts %}
+      <a class="receipt-card" href="{% url 'panel:order_detail' order.id %}">
+        <div class="receipt-img">
+          {% if order.receipt_file %}<img src="/falcon-media/receipts/{{ order.receipt_file }}" alt="رسید {{ order.id }}">{% endif %}
+        </div>
+        <div class="receipt-info">
+          <div class="receipt-amount">{{ order.amount|toman }} تومان</div>
+          <div class="receipt-meta">کاربر {{ order.user_id|fa }} · {{ order.created_at|jdate:"short" }}</div>
+        </div>
+      </a>
+      {% empty %}
+      <div class="empty-state">رسید بازی نیست.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <span class="card-title">آخرین سفارش‌ها</span>
+    <a href="{% url 'panel:orders' %}" class="card-badge">همه</a>
+  </div>
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead>
+        <tr><th class="col-row">#</th><th>شناسه</th><th>کاربر</th><th>پلن</th><th>مبلغ</th><th>وضعیت</th><th>تاریخ</th><th class="col-actions">عملیات</th></tr>
+      </thead>
+      <tbody>
+        {% for order in recent_orders %}
+        <tr>
+          <td class="col-row">{{ forloop.counter|fa }}</td>
+          <td><a href="{% url 'panel:order_detail' order.id %}">#{{ order.id|fa }}</a></td>
+          <td><a href="{% url 'panel:user_detail' order.user_id %}">{{ order.user_id|fa }}</a></td>
+          <td>{{ order.plan_display }}</td>
+          <td>{{ order.amount|toman }}</td>
+          <td>{% include "panel/includes/order_status.html" with order=order %}</td>
+          <td>{{ order.created_at|jdate }}</td>
+          <td class="col-actions">
+            <div class="table-actions">
+              <a class="btn-icon-only" href="{% url 'panel:order_detail' order.id %}" title="جزئیات">{% include "panel/includes/action_icons.html" with kind="view" %}</a>
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8"><div class="empty-state">سفارشی نیست.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

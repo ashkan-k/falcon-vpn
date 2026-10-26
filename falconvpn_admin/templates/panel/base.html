@@ -1,0 +1,184 @@
+{% load static jalali_tags %}
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Falcon VPN | پنل مدیریت{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'panel/css/falcon-ui.css' %}?v=12">
+  <link rel="icon" href="{% static 'theme/images/small-icon.png' %}">
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+</head>
+<body>
+<div class="admin-layout">
+  <div class="sidebar-overlay" id="sidebarOverlay"></div>
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">F</div>
+      <div>
+        <div class="logo-text">Falcon VPN</div>
+        <div class="logo-sub">پنل مدیریت</div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      {% include "panel/includes/nav.html" %}
+    </nav>
+  </aside>
+  <div class="main-content">
+    <header class="topbar">
+      <button class="topbar-menu-btn" id="menuBtn" type="button" aria-label="منو">
+        <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <span class="topbar-date"><span class="date-ltr" dir="ltr">{{ today_jalali }}</span> — {{ today_weekday }}</span>
+      <form class="topbar-search" action="{% url 'panel:users' %}" method="get">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input name="q" placeholder="جستجوی کاربر..." aria-label="جستجو">
+      </form>
+      <div class="topbar-spacer"></div>
+      <div class="topbar-user">
+        <span class="topbar-user-name">{{ request.user.get_username }}</span>
+        <div class="topbar-user-avatar" id="userAvatar">{{ request.user.get_username|slice:":1" }}</div>
+        <div class="topbar-user-menu" id="userMenu">
+          <a href="{% url 'panel:password' %}">تغییر رمز عبور</a>
+          <a href="{% url 'panel:logout' %}">خروج از حساب</a>
+        </div>
+      </div>
+    </header>
+    <main class="page-content">
+      {% if messages %}
+        {% for message in messages %}
+        <div class="flash {{ message.tags }}">{{ message }}</div>
+        {% endfor %}
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+<script>
+  var sidebar = document.getElementById('sidebar');
+  var overlay = document.getElementById('sidebarOverlay');
+  document.getElementById('menuBtn').onclick = function () {
+    sidebar.classList.toggle('open');
+    overlay.classList.toggle('active');
+  };
+  overlay.onclick = function () {
+    sidebar.classList.remove('open');
+    overlay.classList.remove('active');
+  };
+  document.querySelectorAll('.sidebar-nav-item').forEach(function (item) {
+    item.addEventListener('click', function () {
+      sidebar.classList.remove('open');
+      overlay.classList.remove('active');
+    });
+  });
+  var avatar = document.getElementById('userAvatar');
+  var menu = document.getElementById('userMenu');
+  avatar.onclick = function (event) {
+    event.stopPropagation();
+    menu.classList.toggle('open');
+  };
+  document.addEventListener('click', function () { menu.classList.remove('open'); });
+
+  function falconConfirm(message) {
+    return Swal.fire({
+      title: 'تأیید عملیات',
+      text: message || 'آیا مطمئن هستید؟',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'بله، ادامه',
+      cancelButtonText: 'انصراف',
+      reverseButtons: true,
+      focusCancel: true,
+      customClass: {
+        popup: 'falcon-swal',
+        confirmButton: 'btn btn-primary',
+        cancelButton: 'btn btn-ghost'
+      },
+      buttonsStyling: false
+    }).then(function (result) { return !!result.isConfirmed; });
+  }
+
+  function falconPrompt(title, placeholder) {
+    return Swal.fire({
+      title: title || 'توضیح',
+      input: 'textarea',
+      inputPlaceholder: placeholder || '',
+      inputAttributes: {
+        dir: 'rtl',
+        rows: 4,
+        class: 'falcon-swal-textarea'
+      },
+      showCancelButton: true,
+      confirmButtonText: 'ثبت',
+      cancelButtonText: 'انصراف',
+      reverseButtons: true,
+      focusConfirm: false,
+      customClass: {
+        popup: 'falcon-swal falcon-swal-prompt',
+        title: 'falcon-swal-title',
+        htmlContainer: 'falcon-swal-html',
+        input: 'falcon-swal-textarea',
+        actions: 'falcon-swal-actions',
+        confirmButton: 'btn btn-primary',
+        cancelButton: 'btn btn-ghost'
+      },
+      buttonsStyling: false
+    }).then(function (result) {
+      if (!result.isConfirmed) return null;
+      return (result.value || '').trim();
+    });
+  }
+
+  document.addEventListener('submit', function (event) {
+    var form = event.target;
+    if (!form || form.tagName !== 'FORM') return;
+
+    if (form.classList.contains('js-reject-form') && form.dataset.swalOk !== '1') {
+      event.preventDefault();
+      falconPrompt('دلیل رد سفارش', 'اختیاری — مثلاً رسید نامعتبر').then(function (note) {
+        if (note === null) return;
+        var field = form.querySelector('input[name="admin_note"]');
+        if (field) field.value = note;
+        form.dataset.swalOk = '1';
+        if (typeof form.requestSubmit === 'function') form.requestSubmit();
+        else form.submit();
+      });
+      return;
+    }
+
+    var msg = form.getAttribute('data-swal-confirm');
+    if (!msg) {
+      var btn = event.submitter || form.querySelector('[data-swal-confirm]');
+      if (btn && btn.getAttribute('data-swal-confirm')) {
+        msg = btn.getAttribute('data-swal-confirm');
+      }
+    }
+    if (!msg || form.dataset.swalOk === '1') return;
+    event.preventDefault();
+    falconConfirm(msg).then(function (ok) {
+      if (!ok) return;
+      form.dataset.swalOk = '1';
+      if (typeof form.requestSubmit === 'function') form.requestSubmit(event.submitter || undefined);
+      else form.submit();
+    });
+  });
+
+  document.addEventListener('click', function (event) {
+    var btn = event.target.closest('button[data-swal-confirm], a[data-swal-confirm]');
+    if (!btn) return;
+    var form = btn.closest('form');
+    if (form && form.getAttribute('data-swal-confirm')) return;
+    if (form && btn.tagName === 'BUTTON') return;
+    if (btn.tagName === 'A') {
+      event.preventDefault();
+      falconConfirm(btn.getAttribute('data-swal-confirm')).then(function (ok) {
+        if (ok) window.location.href = btn.href;
+      });
+    }
+  });
+</script>
+</body>
+</html>

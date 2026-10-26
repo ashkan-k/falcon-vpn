@@ -1,0 +1,3 @@
+{% if ticket.status == "open" %}<span class="badge badge-warning">باز</span>
+{% elif ticket.status == "answered" %}<span class="badge badge-info">پاسخ داده شده</span>
+{% else %}<span class="badge badge-success">بسته</span>{% endif %}

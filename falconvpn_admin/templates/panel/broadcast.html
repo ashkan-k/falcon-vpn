@@ -1,0 +1,39 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | ارسال همگانی{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">ارسال همگانی</h1>
+    <p class="page-subtitle">پیام از ربات تلگرام ارسال می‌شود.</p>
+  </div>
+</div>
+<div class="card" style="max-width:720px">
+  <div class="card-body">
+    {% if counts %}
+    <div class="stats-grid" style="margin-bottom:20px">
+      <div class="stat-card"><div class="stat-label">همه</div><div class="stat-value">{{ counts.all|fa }}</div></div>
+      <div class="stat-card"><div class="stat-label">با VPN</div><div class="stat-value">{{ counts.active|fa }}</div></div>
+      <div class="stat-card"><div class="stat-label">بدون VPN</div><div class="stat-value">{{ counts.inactive|fa }}</div></div>
+    </div>
+    {% else %}
+    <p class="mb-16">مخاطبان فعلی: <strong>{{ audience_count|fa }}</strong></p>
+    {% endif %}
+    <form method="post">{% csrf_token %}
+      <div class="form-group">
+        <label class="form-label">مخاطب</label>
+        <select class="form-select" name="audience">
+          <option value="all" {% if audience == 'all' %}selected{% endif %}>همه کاربران غیرمسدود</option>
+          <option value="active" {% if audience == 'active' %}selected{% endif %}>فقط با VPN فعال</option>
+          <option value="inactive" {% if audience == 'inactive' %}selected{% endif %}>فقط بدون VPN</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">متن پیام</label>
+        <textarea class="form-textarea" name="message" rows="8" required placeholder="متن پیام. HTML مجاز است."></textarea>
+      </div>
+      <button class="btn btn-primary" data-swal-confirm="پیام همگانی برای کاربران انتخاب‌شده ارسال شود؟">ارسال پیام</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

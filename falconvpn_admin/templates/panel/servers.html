@@ -1,0 +1,83 @@
+{% extends "panel/base.html" %}
+{% block title %}Falcon VPN | سرورها{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">سرورها</h1>
+    <p class="page-subtitle">اتصال پنل و ربات به نودهای Marzban. هر سرور یک آدرس API، یوزر/رمز و اینباند دارد؛ اگر چند سرور فعال باشد مشتری قبل از خرید لوکیشن را انتخاب می‌کند.</p>
+  </div>
+</div>
+<div class="info-callout mb-24">
+  <strong>این صفحه چه کاری می‌کند؟</strong>
+  <p>اینجا مشخص می‌کنید ربات سفارش‌ها را روی کدام پنل Marzban بسازد. سرور پیش‌فرض برای فروش عادی استفاده می‌شود. اگر فقط یک سرور دارید همان کافی است.</p>
+</div>
+<div class="card mb-24">
+  <div class="table-wrapper">
+    <table class="data-table data-table-auto">
+      <colgroup>
+        <col style="width:8%">
+        <col style="width:14%">
+        <col style="width:12%">
+        <col style="width:28%">
+        <col style="width:16%">
+        <col style="width:12%">
+        <col style="width:10%">
+      </colgroup>
+      <thead>
+        <tr>
+          <th class="col-row">#</th>
+          <th>نام</th>
+          <th>لوکیشن</th>
+          <th>آدرس API</th>
+          <th>اینباند</th>
+          <th>وضعیت</th>
+          <th class="col-actions">عملیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in servers %}
+        <tr>
+          <td class="col-row">{{ forloop.counter }}</td>
+          <td>{{ s.name }}</td>
+          <td>{{ s.location }}</td>
+          <td dir="ltr">{{ s.api_url }}</td>
+          <td dir="ltr">{{ s.inbound_tag }}</td>
+          <td>{% if s.is_default %}<span class="badge badge-success">پیش‌فرض فروش</span>{% elif s.is_active %}<span class="badge badge-info">فعال</span>{% else %}<span class="badge badge-muted">خاموش</span>{% endif %}</td>
+          <td class="col-actions">
+            <div class="table-actions">
+              {% if not s.is_default %}
+              <form method="post" action="{% url 'panel:server_default' s.id %}" data-swal-confirm="این سرور پیش‌فرض فروش شود؟">{% csrf_token %}
+                <button class="btn-icon-only success" type="submit" title="تنظیم پیش‌فرض">{% include "panel/includes/action_icons.html" with kind="check" %}</button>
+              </form>
+              {% else %}
+              <span class="btn-icon-only" title="سرور پیش‌فرض فعلی" style="cursor:default;opacity:.55">{% include "panel/includes/action_icons.html" with kind="check" %}</span>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% empty %}<tr><td colspan="7"><div class="empty-state">سروری ثبت نشده.</div></td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<div class="card">
+  <div class="card-header"><span class="card-title">سرور جدید</span></div>
+  <div class="card-body">
+    <form method="post" class="form-stack">
+      {% csrf_token %}
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">نام نمایشی</label><input class="form-input" name="name" required placeholder="مثلاً سرور آلمان"></div>
+        <div class="form-group"><label class="form-label">لوکیشن</label><input class="form-input" name="location" placeholder="آلمان" required></div>
+      </div>
+      <div class="form-group"><label class="form-label">آدرس پنل Marzban</label><input class="form-input" name="api_url" dir="ltr" placeholder="https://panel.example.com:8000" required></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">یوزرنیم پنل مرزبان</label><input class="form-input" name="username" required></div>
+        <div class="form-group"><label class="form-label">رمز</label><input class="form-input" name="password" type="password" required></div>
+      </div>
+      <div class="form-group"><label class="form-label">تگ اینباند</label><input class="form-input" name="inbound_tag" value="VLESS_REALITY_443" dir="ltr"></div>
+      <label class="form-check mb-16"><input type="checkbox" name="is_default" value="1"> به‌عنوان پیش‌فرض فروش تنظیم شود</label>
+      <button class="btn btn-primary" type="submit">افزودن سرور</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

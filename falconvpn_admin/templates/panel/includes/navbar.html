@@ -1,0 +1,37 @@
+<nav id="mynavbar">
+  <div class="collapse-sidebar">
+    <button type="button" id="sidebarCollapse" class="btn btn-side">
+      <span class="menu-lines">
+        <span class="line line-1"></span>
+        <span class="line line-2"></span>
+        <span class="line line-3"></span>
+      </span>
+    </button>
+  </div>
+  <div class="fv-today" title="تاریخ شمسی">{{ today_jalali }}</div>
+  <div class="admin" style="display:flex;align-items:center;gap:12px;margin-right:auto">
+    <div class="dropdown">
+      <button class="btn btn-primary-outline dropdown-toggle icon-right" type="button">
+        <i class="fi fi-rs-user"></i>
+        {{ request.user.get_username }}
+      </button>
+      <div class="dropdown-menu">
+        <a href="{% url 'panel:dashboard' %}" class="dropdown-item">
+          <i class="fi fi-rs-apps"></i> داشبورد
+        </a>
+        <a href="{% url 'panel:password' %}" class="dropdown-item">
+          <i class="fi fi-rs-lock"></i> تغییر رمز پنل
+        </a>
+        {% if is_manager %}
+        <a href="{% url 'panel:bot_settings' %}" class="dropdown-item">
+          <i class="fi fi-rs-settings"></i> تنظیمات ربات
+        </a>
+        {% endif %}
+        <hr class="my-2">
+        <a href="{% url 'panel:logout' %}" class="dropdown-item">
+          <i class="fi fi-rs-exit"></i> خروج از پنل
+        </a>
+      </div>
+    </div>
+  </div>
+</nav>

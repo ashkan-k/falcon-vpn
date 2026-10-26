@@ -1,0 +1,305 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | حسابداری{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">حسابداری</h1>
+    <p class="page-subtitle">شراکت ۵۰ / ۵۰ · {{ range_label }}</p>
+  </div>
+  <div class="page-actions">
+    <form method="post" action="{% url 'panel:accounting_settle' %}" data-swal-confirm="بعد از تقسیم پول: همه سفارش‌های پرداخت‌شده تا این لحظه از حسابداری خارج شوند و هزینه‌ها و برداشت‌ها پاک شوند تا مانده صفر شود؟ سفارش‌های بعدی دوباره وارد سهم می‌شوند.">{% csrf_token %}
+      <button class="btn btn-outline btn-sm" type="submit">صفر کردن حسابداری تا الان</button>
+    </form>
+  </div>
+</div>
+
+<div class="info-callout mb-24">
+  <strong>پول قابل تقسیم فقط فروش نقدی است.</strong>
+  <p>کارت‌به‌کارت و پرداخت آنلاین وارد صندوق می‌شود و نصف‌نصف بین {{ name_a }} و {{ name_b }} تقسیم می‌شود. فروش با کیف پول، پاداش دعوت و بازگشت وجه به کیف پول پول تازه نیست و در سهم نمی‌آید. اگر هزینه‌ای از جیب یکی از شرکا پرداخت شده، همان مبلغ به سهم او برمی‌گردد.</p>
+</div>
+
+<div class="tabs">
+  <a class="tab-item {% if range_key == 'all' %}active{% endif %}" href="?range=all">همه</a>
+  <a class="tab-item {% if range_key == 'today' %}active{% endif %}" href="?range=today">امروز</a>
+  <a class="tab-item {% if range_key == 'month' %}active{% endif %}" href="?range=month">این ماه</a>
+  <a class="tab-item {% if range_key == 'prev' %}active{% endif %}" href="?range=prev">ماه قبل</a>
+  <a class="tab-item {% if range_key == 'custom' %}active{% endif %}" href="?range=custom">بازه دلخواه</a>
+</div>
+
+<div class="filter-card">
+  <form method="get" class="filter-form">
+    <input type="hidden" name="range" value="custom">
+    <div class="form-group">
+      <label class="form-label">از تاریخ</label>
+      <input class="form-input" name="start" value="{{ start_text }}" placeholder="1404/08/01" dir="ltr">
+    </div>
+    <div class="form-group">
+      <label class="form-label">تا تاریخ</label>
+      <input class="form-input" name="end" value="{{ end_text }}" placeholder="1404/08/30" dir="ltr">
+    </div>
+    <button class="btn btn-primary btn-sm" type="submit">اعمال بازه</button>
+  </form>
+</div>
+
+<div class="list-stats">
+  <div class="list-stat-card"><div class="list-stat-label">کارت‌به‌کارت</div><div class="list-stat-value">{{ card|toman }} <small>تومان</small></div></div>
+  <div class="list-stat-card"><div class="list-stat-label">پرداخت آنلاین</div><div class="list-stat-value">{{ online|toman }} <small>تومان</small></div></div>
+  <div class="list-stat-card"><div class="list-stat-label">جمع نقدی</div><div class="list-stat-value">{{ cash|toman }} <small>تومان</small></div></div>
+  <div class="list-stat-card"><div class="list-stat-label">هزینه‌ها</div><div class="list-stat-value">{{ period.expenses|toman }} <small>تومان</small></div></div>
+  <div class="list-stat-card"><div class="list-stat-label">سود قابل تقسیم</div><div class="list-stat-value">{{ period.net|toman }} <small>تومان</small></div></div>
+  <div class="list-stat-card"><div class="list-stat-label">سهم هر نفر در این بازه</div><div class="list-stat-value">{{ period.share_a|toman }} <small>تومان</small></div></div>
+  <div class="list-stat-card"><div class="list-stat-label">فروش کیف پول</div><div class="list-stat-value">{{ wallet|toman }} <small>تومان</small></div></div>
+  <div class="list-stat-card"><div class="list-stat-label">بازگشت به کیف پول</div><div class="list-stat-value">{{ refunds|toman }} <small>تومان</small></div></div>
+</div>
+{% if skipped_count %}
+<p class="text-muted mb-24">{{ skipped_count|fa }} سفارش نقدی به مبلغ {{ skipped_amount|toman }} تومان در این بازه از حسابداری خارج شده و در سهم نیست.</p>
+{% endif %}
+{% if unknown %}
+<p class="text-muted mb-24">{{ unknown|toman }} تومان فروش پرداخت‌شده روش مشخصی ندارد و تا وقتی روشش معلوم نشود وارد سهم نمی‌شود.</p>
+{% endif %}
+
+<div class="card mb-24">
+  <div class="card-header"><span class="card-title">تسویه همکاری · {{ range_label }}</span></div>
+  <div class="card-body">
+    <p class="text-muted">محتوای این بخش دقیقاً مطابق فیلتر تاریخ بالاست. کارت‌به‌کارت {{ card|toman }} تومان، پرداخت آنلاین {{ online|toman }} تومان، جمع نقدی {{ period.cash|toman }} تومان، هزینه {{ period.expenses|toman }} تومان، سود قابل تقسیم {{ period.net|toman }} تومان.{% if skipped_count %} {{ skipped_count|fa }} سفارش به مبلغ {{ skipped_amount|toman }} تومان در این بازه خارج از حسابداری است.{% endif %}</p>
+    <div class="partner-grid">
+      <div class="partner-card">
+        <div class="partner-name">{{ name_a }}</div>
+        <div class="partner-balance {% if period.due_a < 0 %}negative{% endif %}">{{ period.due_a|toman }} <small>تومان</small></div>
+        <div class="partner-meta">{% if period.due_a < 0 %}بدهکار به صندوق{% else %}مانده قابل برداشت{% endif %}</div>
+        <div class="partner-lines">
+          <span>سهم سود</span><strong>{{ period.share_a|toman }}</strong>
+          <span>هزینه از جیب خودش</span><strong>{{ period.paid_a|toman }}</strong>
+          <span>برداشت‌شده</span><strong>{{ period.taken_a|toman }}</strong>
+        </div>
+      </div>
+      <div class="partner-card">
+        <div class="partner-name">{{ name_b }}</div>
+        <div class="partner-balance {% if period.due_b < 0 %}negative{% endif %}">{{ period.due_b|toman }} <small>تومان</small></div>
+        <div class="partner-meta">{% if period.due_b < 0 %}بدهکار به صندوق{% else %}مانده قابل برداشت{% endif %}</div>
+        <div class="partner-lines">
+          <span>سهم سود</span><strong>{{ period.share_b|toman }}</strong>
+          <span>هزینه از جیب خودش</span><strong>{{ period.paid_b|toman }}</strong>
+          <span>برداشت‌شده</span><strong>{{ period.taken_b|toman }}</strong>
+        </div>
+      </div>
+    </div>
+    <form method="post" class="partner-name-form">{% csrf_token %}
+      <input type="hidden" name="action" value="partners">
+      <input type="hidden" name="range" value="{{ range_key }}">
+      <input type="hidden" name="start" value="{{ start_text }}">
+      <input type="hidden" name="end" value="{{ end_text }}">
+      <div class="form-group"><label class="form-label">نام شریک اول</label><input class="form-input" name="name_a" value="{{ name_a }}" required></div>
+      <div class="form-group"><label class="form-label">نام شریک دوم</label><input class="form-input" name="name_b" value="{{ name_b }}" required></div>
+      <button class="btn btn-ghost btn-sm" type="submit">ذخیره نام‌ها</button>
+    </form>
+  </div>
+</div>
+
+<div class="acct-forms">
+  <div class="card">
+    <div class="card-header"><span class="card-title">ثبت هزینه</span></div>
+    <div class="card-body">
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="expense">
+        <input type="hidden" name="range" value="{{ range_key }}">
+        <input type="hidden" name="start" value="{{ start_text }}">
+        <input type="hidden" name="end" value="{{ end_text }}">
+        <div class="form-group"><label class="form-label">عنوان</label><input class="form-input" name="title" required placeholder="مثلاً تمدید سرور"></div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">مبلغ (تومان)</label><input class="form-input" name="amount" type="number" min="1" required></div>
+          <div class="form-group"><label class="form-label">تاریخ</label><input class="form-input" name="spent_on" value="{{ today_text }}" dir="ltr"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">دسته</label>
+            <select class="form-select" name="category">
+              {% for value, label in categories %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">از کجا پرداخت شد</label>
+            <select class="form-select" name="paid_by">
+              <option value="pool">صندوق مشترک</option>
+              <option value="a">جیب {{ name_a }}</option>
+              <option value="b">جیب {{ name_b }}</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group"><label class="form-label">یادداشت</label><input class="form-input" name="note"></div>
+        <button class="btn btn-primary" type="submit">ثبت هزینه</button>
+      </form>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><span class="card-title">ثبت برداشت</span></div>
+    <div class="card-body">
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="withdrawal">
+        <input type="hidden" name="range" value="{{ range_key }}">
+        <input type="hidden" name="start" value="{{ start_text }}">
+        <input type="hidden" name="end" value="{{ end_text }}">
+        <div class="form-group">
+          <label class="form-label">شریک</label>
+          <select class="form-select" name="partner">
+            <option value="a">{{ name_a }}</option>
+            <option value="b">{{ name_b }}</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">مبلغ (تومان)</label><input class="form-input" name="amount" type="number" min="1" required></div>
+          <div class="form-group"><label class="form-label">تاریخ</label><input class="form-input" name="taken_on" value="{{ today_text }}" dir="ltr"></div>
+        </div>
+        <div class="form-group"><label class="form-label">یادداشت</label><input class="form-input" name="note" placeholder="مثلاً واریز به کارت"></div>
+        <button class="btn btn-primary" type="submit">ثبت برداشت</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-24">
+  <div class="card-header"><span class="card-title">هزینه‌های {{ range_label }}</span></div>
+  <div class="table-wrapper">
+    <table class="data-table data-table-auto">
+      <thead>
+        <tr>
+          <th class="col-row">#</th>
+          <th>عنوان</th>
+          <th>دسته</th>
+          <th>مبلغ</th>
+          <th>پرداخت از</th>
+          <th>تاریخ</th>
+          <th class="col-actions">عملیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in expenses %}
+        <tr>
+          <td class="col-row">{{ forloop.counter|fa }}</td>
+          <td>{{ row.title }}{% if row.note %}<div class="text-muted">{{ row.note }}</div>{% endif %}</td>
+          <td>{{ row.category_label }}</td>
+          <td>{{ row.amount|toman }}</td>
+          <td>{{ row.payer_label }}</td>
+          <td>{{ row.spent_on|jdate:"date" }}</td>
+          <td class="col-actions">
+            <form method="post" data-swal-confirm="این هزینه حذف شود؟">{% csrf_token %}
+              <input type="hidden" name="action" value="expense_delete">
+              <input type="hidden" name="id" value="{{ row.id }}">
+              <input type="hidden" name="range" value="{{ range_key }}">
+              <input type="hidden" name="start" value="{{ start_text }}">
+              <input type="hidden" name="end" value="{{ end_text }}">
+              <button class="btn-icon-only danger" type="submit" title="حذف">{% include "panel/includes/action_icons.html" with kind="delete" %}</button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7"><div class="empty-state">در این بازه هزینه‌ای ثبت نشده.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card mb-24">
+  <div class="card-header"><span class="card-title">برداشت‌های {{ range_label }}</span></div>
+  <div class="table-wrapper">
+    <table class="data-table data-table-auto">
+      <thead>
+        <tr>
+          <th class="col-row">#</th>
+          <th>شریک</th>
+          <th>مبلغ</th>
+          <th>یادداشت</th>
+          <th>تاریخ</th>
+          <th class="col-actions">عملیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in withdrawals %}
+        <tr>
+          <td class="col-row">{{ forloop.counter|fa }}</td>
+          <td>{{ row.partner_label }}</td>
+          <td>{{ row.amount|toman }}</td>
+          <td>{{ row.note|default:"—" }}</td>
+          <td>{{ row.taken_on|jdate:"date" }}</td>
+          <td class="col-actions">
+            <form method="post" data-swal-confirm="این برداشت حذف شود؟">{% csrf_token %}
+              <input type="hidden" name="action" value="withdrawal_delete">
+              <input type="hidden" name="id" value="{{ row.id }}">
+              <input type="hidden" name="range" value="{{ range_key }}">
+              <input type="hidden" name="start" value="{{ start_text }}">
+              <input type="hidden" name="end" value="{{ end_text }}">
+              <button class="btn-icon-only danger" type="submit" title="حذف">{% include "panel/includes/action_icons.html" with kind="delete" %}</button>
+            </form>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6"><div class="empty-state">در این بازه برداشتی ثبت نشده.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="acct-forms">
+  <div class="card">
+    <div class="card-header"><span class="card-title">فروش نقدی به تفکیک روش</span></div>
+    <div class="card-body">
+      {% for row in method_rows %}
+      <div class="acct-bar">
+        <div class="acct-bar-top"><span>{{ row.label }}</span><strong>{{ row.amount|toman }} <small>{{ row.count|fa }} سفارش</small></strong></div>
+        <div class="acct-bar-track"><div class="acct-bar-fill" style="width: {% widthratio row.amount max_method 100 %}%"></div></div>
+      </div>
+      {% empty %}<div class="empty-state">فروش نقدی در این بازه نیست.</div>{% endfor %}
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header"><span class="card-title">فروش نقدی به تفکیک پلن</span></div>
+    <div class="card-body">
+      {% for row in plan_rows %}
+      <div class="acct-bar">
+        <div class="acct-bar-top"><span>{{ row.label }}</span><strong>{{ row.amount|toman }} <small>{{ row.count|fa }} عدد</small></strong></div>
+        <div class="acct-bar-track"><div class="acct-bar-fill" style="width: {% widthratio row.amount max_plan 100 %}%"></div></div>
+      </div>
+      {% empty %}<div class="empty-state">فروش نقدی در این بازه نیست.</div>{% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header"><span class="card-title">آخرین فروش‌های نقدی</span></div>
+  <div class="table-wrapper">
+    <table class="data-table data-table-auto">
+      <thead>
+        <tr>
+          <th class="col-row">#</th>
+          <th>سفارش</th>
+          <th>پلن</th>
+          <th>روش</th>
+          <th>مبلغ</th>
+          <th>تاریخ</th>
+          <th class="col-actions">عملیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in recent %}
+        <tr>
+          <td class="col-row">{{ forloop.counter|fa }}</td>
+          <td>#{{ row.order.id|fa }}</td>
+          <td>{{ row.plan }}</td>
+          <td>{{ row.method_label }}</td>
+          <td>{{ row.amount|toman }}</td>
+          <td>{{ row.order.created_at|jdate }}</td>
+          <td class="col-actions">
+            <a class="btn-icon-only" href="{% url 'panel:order_detail' row.order.id %}" title="مشاهده">{% include "panel/includes/action_icons.html" with kind="view" %}</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7"><div class="empty-state">فروش نقدی در این بازه نیست.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

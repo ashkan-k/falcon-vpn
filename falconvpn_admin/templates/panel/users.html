@@ -1,0 +1,95 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | کاربران{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">کاربران</h1>
+    <p class="page-subtitle">مدیریت کاربران ربات تلگرام</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-primary btn-sm" href="{% url 'panel:user_create' %}">+ کاربر جدید</a>
+  </div>
+</div>
+
+<div class="list-stats">
+  <div class="list-stat-card"><div class="list-stat-label">کل کاربران</div><div class="list-stat-value">{{ list_stats.total|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">VPN فعال</div><div class="list-stat-value">{{ list_stats.active|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">مسدود</div><div class="list-stat-value">{{ list_stats.banned|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">با کیف پول</div><div class="list-stat-value">{{ list_stats.wallet|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">نتیجه فیلتر</div><div class="list-stat-value">{{ list_stats.filtered|fa }}</div></div>
+</div>
+
+<div class="tabs">
+  <a class="tab-item {% if not filter_ban and not filter_active and not filter_wallet %}active{% endif %}" href="?">همه</a>
+  <a class="tab-item {% if filter_active == '1' %}active{% endif %}" href="?active=1">با VPN</a>
+  <a class="tab-item {% if filter_active == '0' %}active{% endif %}" href="?active=0">بدون VPN</a>
+  <a class="tab-item {% if filter_ban == '1' %}active{% endif %}" href="?ban=1">مسدود</a>
+  <a class="tab-item {% if filter_wallet == '1' %}active{% endif %}" href="?wallet=1">با کیف پول</a>
+</div>
+
+<div class="filter-card">
+  <form method="get" class="filter-form">
+    {% if filter_ban %}<input type="hidden" name="ban" value="{{ filter_ban }}">{% endif %}
+    {% if filter_active %}<input type="hidden" name="active" value="{{ filter_active }}">{% endif %}
+    {% if filter_wallet %}<input type="hidden" name="wallet" value="{{ filter_wallet }}">{% endif %}
+    <div class="filter-search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input class="search-input" name="q" value="{{ q }}" placeholder="جستجو: آیدی، یوزرنیم یا نام">
+    </div>
+    <button class="btn btn-primary btn-sm" type="submit">اعمال فیلتر</button>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-wrapper">
+    <table class="data-table data-table-dense data-table-users">
+      <thead>
+        <tr>
+          <th class="col-row">#</th>
+          <th class="col-user">کاربر</th>
+          <th class="col-username">یوزرنیم</th>
+          <th class="col-wallet">کیف پول</th>
+          <th class="col-status">وضعیت</th>
+          <th class="col-date">عضویت</th>
+          <th class="col-actions">عملیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in page_obj %}
+        <tr>
+          <td class="col-row">{{ page_obj.start_index|add:forloop.counter0|fa }}</td>
+          <td class="col-user">
+            <div class="cell-stack">
+              <strong>{{ u.first_name|default:"بدون نام" }}</strong>
+              <span class="text-muted" dir="ltr">{{ u.user_id|fa }}</span>
+            </div>
+          </td>
+          <td class="col-username" dir="ltr">{% if u.username %}@{{ u.username }}{% else %}—{% endif %}</td>
+          <td class="col-wallet">{{ u.wallet_balance|default:0|toman }} تومان</td>
+          <td class="col-status">
+            {% if u.is_banned %}<span class="badge badge-danger">مسدود</span>
+            {% elif u.marzban_username %}<span class="badge badge-success">VPN فعال</span>
+            {% else %}<span class="badge badge-muted">بدون VPN</span>{% endif %}
+          </td>
+          <td class="col-date">{{ u.created_at|jdate }}</td>
+          <td class="col-actions">
+            <div class="table-actions">
+              <a class="btn-icon-only" href="{% url 'panel:user_detail' u.user_id %}" title="مشاهده">{% include "panel/includes/action_icons.html" with kind="view" %}</a>
+              <a class="btn-icon-only" href="{% url 'panel:user_edit' u.user_id %}" title="ویرایش">{% include "panel/includes/action_icons.html" with kind="edit" %}</a>
+              <form method="post" action="{% url 'panel:user_delete' u.user_id %}" data-swal-confirm="کاربر {{ u.user_id }} حذف شود؟ این کار قابل بازگشت نیست.">
+                {% csrf_token %}
+                <button class="btn-icon-only danger" type="submit" title="حذف">{% include "panel/includes/action_icons.html" with kind="delete" %}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7"><div class="empty-state"><p>کاربری نیست.</p></div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "panel/includes/pagination.html" %}
+{% endblock %}

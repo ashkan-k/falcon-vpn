@@ -1,0 +1,46 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | رسیدها{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">رسیدها</h1>
+    <p class="page-subtitle">صف بررسی رسید کارت‌به‌کارت</p>
+  </div>
+</div>
+<div class="receipt-grid">
+  {% for o in page_obj %}
+  <div class="card">
+    <a href="{% url 'panel:order_detail' o.id %}">
+      {% if o.receipt_file %}
+      <div class="receipt-thumb" style="height:180px"><img src="/falcon-media/receipts/{{ o.receipt_file }}" alt="رسید"></div>
+      {% endif %}
+    </a>
+    <div class="card-body">
+      <div class="flex items-center justify-between mb-16">
+        <strong>سفارش #{{ o.id|fa }}</strong>
+        <span class="badge badge-warning">بررسی</span>
+      </div>
+      <div class="text-muted" style="font-size:13px;line-height:1.9">
+        <div>کاربر <a href="{% url 'panel:user_detail' o.user_id %}">{{ o.user_id|fa }}</a></div>
+        <div>{{ o.plan_display }} · {{ o.amount|toman }} تومان</div>
+        <div>{{ o.created_at|jdate }}</div>
+      </div>
+      <div class="action-bar">
+        <form method="post" action="{% url 'panel:order_paid' o.id %}">{% csrf_token %}
+          <button class="btn btn-primary btn-sm" data-swal-confirm="رسید تایید و VPN فعال شود؟">تایید</button>
+        </form>
+        <form method="post" action="{% url 'panel:order_reject' o.id %}" class="js-reject-form">{% csrf_token %}
+          <input type="hidden" name="admin_note" value="">
+          <button class="btn btn-danger btn-sm">رد</button>
+        </form>
+        <a class="btn btn-ghost btn-sm" href="{% url 'panel:order_detail' o.id %}">جزئیات</a>
+      </div>
+    </div>
+  </div>
+  {% empty %}
+  <div class="empty-state"><p>رسید در انتظار بررسی نیست.</p></div>
+  {% endfor %}
+</div>
+{% include "panel/includes/pagination.html" %}
+{% endblock %}

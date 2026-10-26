@@ -1,0 +1,75 @@
+{% load static %}
+<nav id="sidebar">
+  <button class="btn-close-sidebar" type="button"><i class="fi fi-rs-cross"></i></button>
+  <div class="logo">
+    <a href="{% url 'panel:dashboard' %}">
+      <img src="{% static 'theme/images/logo.svg' %}" alt="Falcon VPN">
+    </a>
+  </div>
+  <ul class="list-nav">
+    <li class="nav-item {% if active_menu == 'dashboard' %}active{% endif %}">
+      <a class="sub-item" href="{% url 'panel:dashboard' %}">
+        <i class="fi fi-rs-apps"></i><span class="title">داشبورد</span>
+      </a>
+    </li>
+    <li class="nav-item {% if active_menu == 'orders' %}active{% endif %}">
+      <a class="sub-item" href="{% url 'panel:orders' %}">
+        <i class="fi fi-rs-shopping-bag"></i><span class="title">سفارش‌ها</span>
+        {% if pending_count %}<div class="badge badge-info badge-s">{{ pending_count }}</div>{% endif %}
+      </a>
+    </li>
+    <li class="nav-item {% if active_menu == 'receipts' %}active{% endif %}">
+      <a class="sub-item" href="{% url 'panel:receipts' %}">
+        <i class="fi fi-rs-picture"></i><span class="title">رسیدها</span>
+        {% if receipt_count %}<div class="badge badge-danger badge-s">{{ receipt_count }}</div>{% endif %}
+      </a>
+    </li>
+    <li class="nav-item {% if active_menu == 'users' %}active{% endif %}">
+      <a class="sub-item" href="{% url 'panel:users' %}">
+        <i class="fi fi-rs-users"></i><span class="title">کاربران</span>
+      </a>
+    </li>
+    <li class="nav-item {% if active_menu == 'payments' %}active{% endif %}">
+      <a class="sub-item" href="{% url 'panel:payments' %}">
+        <i class="fi fi-rs-credit-card"></i><span class="title">پرداخت‌ها</span>
+      </a>
+    </li>
+    <li class="nav-item {% if active_menu == 'tickets' %}active{% endif %}">
+      <a class="sub-item" href="{% url 'panel:tickets' %}">
+        <i class="fi fi-rs-comment"></i><span class="title">تیکت‌ها</span>
+      </a>
+    </li>
+    {% if is_manager %}
+    <li class="nav-item {% if active_menu == 'discounts' %}active{% endif %}">
+      <a class="sub-item" href="{% url 'panel:discounts' %}">
+        <i class="fi fi-rs-badge-percent"></i><span class="title">کد تخفیف</span>
+      </a>
+    </li>
+    <li class="nav-item {% if active_menu == 'servers' %}active{% endif %}">
+      <a class="sub-item" href="{% url 'panel:servers' %}">
+        <i class="fi fi-rs-server"></i><span class="title">سرورها</span>
+      </a>
+    </li>
+    <li class="nav-item {% if active_menu == 'staff' %}active{% endif %}">
+      <a class="sub-item" href="{% url 'panel:staff' %}">
+        <i class="fi fi-rs-user-add"></i><span class="title">مدیران</span>
+      </a>
+    </li>
+    <li class="nav-item {% if active_menu == 'audit' %}active{% endif %}">
+      <a class="sub-item" href="{% url 'panel:audit' %}">
+        <i class="fi fi-rs-time-past"></i><span class="title">گزارش فعالیت</span>
+      </a>
+    </li>
+    {% endif %}
+    <li class="nav-item {% if active_menu == 'broadcast' %}active{% endif %}">
+      <a class="sub-item" href="{% url 'panel:broadcast' %}">
+        <i class="fi fi-rs-paper-plane"></i><span class="title">ارسال همگانی</span>
+      </a>
+    </li>
+    <li class="nav-item {% if active_menu == 'settings' %}active{% endif %}">
+      <a class="sub-item" href="{% url 'panel:bot_settings' %}">
+        <i class="fi fi-rs-settings"></i><span class="title">تنظیمات ربات</span>
+      </a>
+    </li>
+  </ul>
+</nav>

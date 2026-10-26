@@ -1,0 +1,153 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | سفارش #{{ order.id }}{% endblock %}
+{% block content %}
+<div class="page-header page-header-with-back">
+  {% url 'panel:orders' as orders_back %}
+  {% include "panel/includes/back_link.html" with back_url=orders_back back_label="بازگشت به سفارش‌ها" %}
+  <div>
+    <h1 class="page-title">سفارش #{{ order.id|fa }}</h1>
+    <p class="page-subtitle">{{ order.plan_display }} · {{ order.amount|toman }} تومان</p>
+  </div>
+</div>
+
+<div class="detail-grid">
+  <div>
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">اطلاعات سفارش</span>{% include "panel/includes/order_status.html" %}</div>
+      <div class="card-body">
+        <div class="detail-row"><span class="detail-label">کاربر</span><span class="detail-value"><a href="{% url 'panel:user_detail' order.user_id %}">{{ order.user_id|fa }}</a>{% if bot_user %} — {{ bot_user.display_name }}{% if bot_user.username %} (@{{ bot_user.username }}){% endif %}{% endif %}</span></div>
+        <div class="detail-row"><span class="detail-label">پلن</span><span class="detail-value">{{ order.plan_display }}</span></div>
+        <div class="detail-row"><span class="detail-label">مبلغ</span><span class="detail-value">{{ order.amount|toman }} تومان{% if order.discount_code %} · کد {{ order.discount_code }}{% endif %}</span></div>
+        <div class="detail-row"><span class="detail-label">فاکتور</span><span class="detail-value">{% if invoice %}{{ invoice.number }}{% else %}بعد از تایید ساخته می‌شود{% endif %}{% if order.refunded %} · بازگشت وجه ثبت شده{% endif %}</span></div>
+        <div class="detail-row"><span class="detail-label">روش پرداخت</span><span class="detail-value">{{ order.display_pay_method|default:order.payment_method|fa_pay_method }}</span></div>
+        <div class="detail-row"><span class="detail-label">حسابداری</span><span class="detail-value">{% if skip_accounting %}خارج از سهم شرکا{% else %}داخل حسابداری{% endif %}</span></div>
+        <div class="detail-row"><span class="detail-label">یوزرنیم پنل</span><span class="detail-value" dir="ltr">{% if bot_user %}{{ bot_user.marzban_username|default:"—" }}{% else %}—{% endif %}</span></div>
+        <div class="detail-row"><span class="detail-label">یادداشت کاربر</span><span class="detail-value">{{ order.receipt_note|default:"—" }}</span></div>
+        <div class="detail-row"><span class="detail-label">ایجاد</span><span class="detail-value">{{ order.created_at|jdate }}</span></div>
+        <div class="detail-row"><span class="detail-label">بررسی</span><span class="detail-value">{% if order.reviewed_at %}{{ order.reviewed_at|jdate }}{% else %}—{% endif %}</span></div>
+      </div>
+    </div>
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">یادداشت ادمین</span></div>
+      <div class="card-body">
+        <form method="post" action="{% url 'panel:order_note' order.id %}">{% csrf_token %}
+          <textarea class="form-textarea" name="admin_note" rows="3">{{ order.admin_note|default:"" }}</textarea>
+          <button type="submit" class="btn btn-outline btn-sm mt-16">ذخیره یادداشت</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="action-bar">
+      {% if is_manager %}
+      <form method="post" action="{% url 'panel:order_accounting_toggle' order.id %}" data-swal-confirm="{% if skip_accounting %}این سفارش دوباره وارد حسابداری شود؟{% else %}این سفارش از حسابداری خارج شود؟ مبلغش در سهم شرکا حساب نمی‌شود.{% endif %}">{% csrf_token %}
+        <button class="btn btn-outline btn-sm" type="submit">{% if skip_accounting %}برگرداندن به حسابداری{% else %}خارج از حسابداری{% endif %}</button>
+      </form>
+      {% endif %}
+      {% if order.status != 'paid' %}
+      <form method="post" action="{% url 'panel:order_paid' order.id %}">{% csrf_token %}
+        <input type="hidden" name="admin_note" value="{{ order.admin_note|default:'' }}">
+        <button class="btn btn-primary btn-sm" type="submit" data-swal-confirm="سفارش تایید و VPN فعال شود؟">تایید و فعال‌سازی</button>
+      </form>
+      {% endif %}
+      {% if order.status != 'failed' and order.status != 'cancelled' %}
+      <form method="post" action="{% url 'panel:order_reject' order.id %}" class="js-reject-form">{% csrf_token %}
+        <input type="hidden" name="admin_note" value="">
+        <button class="btn btn-danger btn-sm" type="submit">رد سفارش</button>
+      </form>
+      {% endif %}
+      {% if order.status != 'cancelled' %}
+      <form method="post" action="{% url 'panel:order_cancel' order.id %}" data-swal-confirm="سفارش لغو شود؟{% if order.status == 'paid' %} کانفیگ VPN هم منقضی می‌شود.{% endif %}">{% csrf_token %}
+        <button class="btn btn-outline btn-sm" type="submit">لغو سفارش</button>
+      </form>
+      {% endif %}
+      {% if order.status == 'paid' %}
+      <form method="post" action="{% url 'panel:order_resend' order.id %}">{% csrf_token %}
+        <button class="btn btn-outline btn-sm" type="submit">ارسال دوباره لینک</button>
+      </form>
+      {% endif %}
+      {% if order.receipt_file %}
+      <form method="post" action="{% url 'panel:order_clear_receipt' order.id %}">{% csrf_token %}
+        <button class="btn btn-ghost btn-sm" type="submit" data-swal-confirm="عکس رسید پاک شود؟">پاک کردن رسید</button>
+      </form>
+      {% endif %}
+      <form method="post" action="{% url 'panel:order_delete' order.id %}" data-swal-confirm="سفارش #{{ order.id }} برای همیشه حذف شود؟{% if order.status == 'paid' %} کانفیگ VPN هم منقضی می‌شود.{% endif %}">{% csrf_token %}
+        <button class="btn btn-danger btn-sm" type="submit">حذف سفارش</button>
+      </form>
+    </div>
+
+    {% if is_manager %}
+    <div class="card mt-16 refund-card">
+      <div class="card-header">
+        <span class="card-title">بازگشت وجه</span>
+        <span class="card-badge">اعتبار به کیف پول کاربر</span>
+      </div>
+      <div class="card-body">
+        <form method="post" action="{% url 'panel:order_refund' order.id %}" class="refund-form" data-swal-confirm="مبلغ به کیف پول کاربر برگردد؟">{% csrf_token %}
+          <div class="refund-fields">
+            <div class="form-group">
+              <label class="form-label">مبلغ (تومان)</label>
+              <input class="form-input" name="amount" type="number" min="1" value="{{ order.amount }}" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label">دلیل</label>
+              <input class="form-input" name="reason" placeholder="مثلاً انصراف مشتری">
+            </div>
+          </div>
+          <div class="refund-footer">
+            <label class="form-check"><input type="checkbox" name="disable_vpn" value="1"> قطع VPN همزمان با بازگشت</label>
+            <button class="btn btn-primary btn-sm" type="submit">ثبت بازگشت وجه</button>
+          </div>
+        </form>
+        {% if refunds %}
+        <div class="refund-history">
+          <div class="refund-history-title">سوابق بازگشت</div>
+          {% for refund in refunds %}
+          <div class="detail-row"><span class="detail-label">{{ refund.created_at|jdate }}</span><span class="detail-value">{{ refund.amount|toman }} تومان · {{ refund.reason|default:"—" }}</span></div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if payments %}
+    <div class="card mt-16">
+      <div class="card-header"><span class="card-title">پرداخت‌های مرتبط</span></div>
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead><tr><th>#</th><th>نوع</th><th>کد</th><th>وضعیت</th><th>تاریخ</th></tr></thead>
+          <tbody>
+            {% for p in payments %}
+            <tr>
+              <td>{{ p.id|fa }}</td>
+              <td>{{ p.payment_type|fa_pay_type }}</td>
+              <td dir="ltr">{{ p.reference_id|default:"—" }}</td>
+              <td>{{ p.status|fa_status }}</td>
+              <td>{{ p.created_at|jdate }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">رسید پرداخت</span></div>
+      <div class="card-body">
+        {% if order.receipt_file %}
+        <a href="/falcon-media/receipts/{{ order.receipt_file }}" target="_blank" class="receipt-large">
+          <img src="/falcon-media/receipts/{{ order.receipt_file }}" alt="رسید">
+        </a>
+        {% else %}
+        <div class="empty-state"><p>رسیدی آپلود نشده.</p></div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

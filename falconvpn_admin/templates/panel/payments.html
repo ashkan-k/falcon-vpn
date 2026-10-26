@@ -1,0 +1,100 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | پرداخت‌ها{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">پرداخت‌ها</h1>
+    <p class="page-subtitle">تراکنش‌های کارت‌به‌کارت و آنلاین</p>
+  </div>
+</div>
+
+<div class="list-stats">
+  <div class="list-stat-card"><div class="list-stat-label">کل پرداخت</div><div class="list-stat-value">{{ counts.all|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">موفق</div><div class="list-stat-value">{{ counts.paid|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">در انتظار</div><div class="list-stat-value">{{ counts.pending|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">ناموفق</div><div class="list-stat-value">{{ counts.failed|fa }}</div></div>
+</div>
+
+<div class="tabs">
+  <a class="tab-item {% if not pstatus and not ptype %}active{% endif %}" href="?">همه ({{ counts.all|fa }})</a>
+  <a class="tab-item {% if pstatus == 'pending' %}active{% endif %}" href="?status=pending">در انتظار ({{ counts.pending|fa }})</a>
+  <a class="tab-item {% if pstatus == 'paid' %}active{% endif %}" href="?status=paid">موفق ({{ counts.paid|fa }})</a>
+  <a class="tab-item {% if pstatus == 'failed' %}active{% endif %}" href="?status=failed">ناموفق ({{ counts.failed|fa }})</a>
+  <a class="tab-item {% if ptype == 'card' %}active{% endif %}" href="?type=card{% if pstatus %}&status={{ pstatus }}{% endif %}">کارت‌به‌کارت</a>
+  <a class="tab-item {% if ptype == 'online' %}active{% endif %}" href="?type=online{% if pstatus %}&status={{ pstatus }}{% endif %}">آنلاین</a>
+</div>
+
+<div class="filter-card">
+  <form method="get" class="filter-form">
+    {% if pstatus %}<input type="hidden" name="status" value="{{ pstatus }}">{% endif %}
+    {% if ptype %}<input type="hidden" name="type" value="{{ ptype }}">{% endif %}
+    <div class="filter-search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input class="search-input" name="q" value="{{ q }}" placeholder="جستجو شماره سفارش، پرداخت یا کد پیگیری">
+    </div>
+    <button class="btn btn-primary btn-sm" type="submit">اعمال فیلتر</button>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-wrapper">
+    <table class="data-table data-table-dense data-table-payments">
+      <thead>
+        <tr>
+          <th class="col-row">#</th>
+          <th class="col-id">شناسه</th>
+          <th class="col-order">سفارش</th>
+          <th class="col-user">کاربر</th>
+          <th class="col-amount">مبلغ</th>
+          <th class="col-method">روش</th>
+          <th class="col-receipt">رسید</th>
+          <th class="col-status">وضعیت</th>
+          <th class="col-date">تاریخ</th>
+          <th class="col-actions">عملیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        {% with p=row.payment %}
+        <tr>
+          <td class="col-row">{{ page_obj.start_index|add:forloop.counter0|fa }}</td>
+          <td class="col-id">{{ p.id|fa }}</td>
+          <td class="col-order"><a href="{% url 'panel:order_detail' p.order_id %}">#{{ p.order_id|fa }}</a></td>
+          <td class="col-user">{% if row.user_id %}<a href="{% url 'panel:user_detail' row.user_id %}">{{ row.user_id|fa }}</a>{% else %}—{% endif %}</td>
+          <td class="col-amount">{% if row.amount != None %}{{ row.amount|toman }} تومان{% else %}—{% endif %}</td>
+          <td class="col-method">
+            {% if p.payment_type == 'card' %}<span class="badge badge-info">کارت‌به‌کارت</span>
+            {% elif p.payment_type == 'online' %}<span class="badge badge-success">آنلاین</span>
+            {% elif p.payment_type == 'wallet' %}<span class="badge badge-info">کیف پول</span>
+            {% else %}<span class="badge badge-muted">{{ p.payment_type|fa_pay_type }}</span>{% endif %}
+          </td>
+          <td class="col-receipt">
+            {% if row.receipt_file %}
+            <a href="/falcon-media/receipts/{{ row.receipt_file }}" target="_blank" class="receipt-thumb-sm" title="مشاهده رسید">
+              <img src="/falcon-media/receipts/{{ row.receipt_file }}" alt="رسید">
+            </a>
+            {% else %}
+            <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="col-status">
+            {% if p.status == 'paid' %}<span class="badge badge-success">موفق</span>
+            {% elif p.status == 'failed' %}<span class="badge badge-danger">ناموفق</span>
+            {% else %}<span class="badge badge-warning">در انتظار</span>{% endif %}
+          </td>
+          <td class="col-date">{{ p.created_at|jdate }}</td>
+          <td class="col-actions">
+            <div class="table-actions">
+              <a class="btn-icon-only" href="{% url 'panel:order_detail' p.order_id %}" title="جزئیات">{% include "panel/includes/action_icons.html" with kind="view" %}</a>
+            </div>
+          </td>
+        </tr>
+        {% endwith %}
+        {% empty %}<tr><td colspan="10"><div class="empty-state">پرداختی نیست.</div></td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "panel/includes/pagination.html" %}
+{% endblock %}

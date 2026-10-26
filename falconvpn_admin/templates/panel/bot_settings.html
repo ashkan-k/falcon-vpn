@@ -1,0 +1,163 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | تنظیمات ربات{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">تنظیمات ربات</h1>
+    <p class="page-subtitle">بلافاصله در ربات اعمال می‌شود</p>
+  </div>
+</div>
+<div class="tabs">
+  <a class="tab-item {% if tab == 'general' %}active{% endif %}" href="?tab=general">عمومی</a>
+  <a class="tab-item {% if tab == 'online' %}active{% endif %}" href="?tab=online">پرداخت آنلاین</a>
+  <a class="tab-item {% if tab == 'cards' %}active{% endif %}" href="?tab=cards">کارت به کارت</a>
+  <a class="tab-item {% if tab == 'support' %}active{% endif %}" href="?tab=support">پشتیبانی</a>
+</div>
+
+{% if tab == 'general' %}
+<div class="card"><div class="card-body">
+  <form method="post" action="{% url 'panel:bot_settings_save' %}">{% csrf_token %}
+    <input type="hidden" name="section" value="general">
+    <div class="settings-section">
+      <h3>فروش</h3>
+      <div class="form-group"><div class="flex items-center justify-between"><label class="form-label mb-0">فروش فعال</label><label class="toggle"><input type="checkbox" name="shop_enabled" value="1" {% if cfg.shop_enabled == '1' %}checked{% endif %}><span class="slider"></span></label></div></div>
+      <div class="form-group"><div class="flex items-center justify-between"><label class="form-label mb-0">حالت تعمیر</label><label class="toggle"><input type="checkbox" name="maintenance_mode" value="1" {% if cfg.maintenance_mode == '1' %}checked{% endif %}><span class="slider"></span></label></div></div>
+      <div class="form-group"><label class="form-label">پیام تعمیرات</label><textarea class="form-textarea" name="maintenance_message" rows="3">{{ cfg.maintenance_message }}</textarea></div>
+    </div>
+    <div class="settings-section">
+      <h3>دعوت دوستان — درصد عمومی</h3>
+      <div class="form-group"><div class="flex items-center justify-between"><label class="form-label mb-0">سیستم دعوت فعال</label><label class="toggle"><input type="checkbox" name="referral_enabled" value="1" {% if cfg.referral_enabled == '1' %}checked{% endif %}><span class="slider"></span></label></div></div>
+      <div class="form-group"><label class="form-label">درصد پاداش پیش‌فرض (برای همه)</label><input class="form-input" name="referral_percent" type="number" min="0" max="100" value="{{ cfg.referral_percent }}" dir="ltr"><small class="text-muted">روی هر خرید موفق دوست اعمال می‌شود. برای درصد متفاوت هر نفر، از صفحه همان کاربر تنظیم کنید. موجودی فقط برای خرید VPN داخل ربات است.</small></div>
+    </div>
+    <div class="settings-section">
+      <h3>پیام‌ها</h3>
+      <div class="form-group"><label class="form-label">پیام خوش‌آمد</label><textarea class="form-textarea" name="welcome_message" rows="6">{{ cfg.welcome_message }}</textarea><small class="text-muted">از {name} برای نام کاربر استفاده کنید.</small></div>
+      <div class="form-group"><label class="form-label">متن راهنما</label><textarea class="form-textarea" name="help_message" rows="6">{{ cfg.help_message }}</textarea></div>
+    </div>
+    <button class="btn btn-primary">ذخیره تنظیمات</button>
+  </form>
+</div></div>
+
+{% elif tab == 'online' %}
+<div class="card"><div class="card-body">
+  <form method="post" action="{% url 'panel:bot_settings_save' %}">{% csrf_token %}
+    <input type="hidden" name="section" value="online">
+    <div class="settings-section">
+      <h3>فعال‌سازی</h3>
+      <div class="form-group"><div class="flex items-center justify-between"><label class="form-label mb-0">پرداخت آنلاین</label><label class="toggle"><input type="checkbox" name="online_payment_enabled" value="1" {% if cfg.online_payment_enabled == '1' %}checked{% endif %}><span class="slider"></span></label></div></div>
+      <p class="text-muted">کاربر از ربات وارد فروشگاه وردپرس می‌شود و با فینوپال پرداخت می‌کند.</p>
+    </div>
+    <div class="settings-section">
+      <h3>فروشگاه وردپرس و فینوپال</h3>
+      <div class="form-group"><label class="form-label">آدرس فروشگاه</label><input class="form-input" name="wp_site_url" value="{{ cfg.wp_site_url }}" dir="ltr" placeholder="https://example.com"><small class="text-muted">دامنه عمومی وردپرس که در شاپرک ثبت شده. localhost در تلگرام کار نمی‌کند.</small></div>
+      <div class="form-group"><label class="form-label">کلید مشترک</label><input class="form-input" name="wp_sync_secret" value="{{ cfg.wp_sync_secret }}" dir="ltr"><small class="text-muted">همین مقدار را در افزونه Falcon VPN Bridge وردپرس بگذارید.</small></div>
+      <div class="form-group"><label class="form-label">مرچنت زرین‌پال (قدیمی)</label><input class="form-input" name="zarinpal_merchant" value="{{ cfg.zarinpal_merchant }}" dir="ltr"><small class="text-muted">فقط برای لینک‌های قدیمی؛ پرداخت جدید از فینوپال است.</small></div>
+    </div>
+    <button class="btn btn-primary">ذخیره پرداخت آنلاین</button>
+  </form>
+</div></div>
+
+{% elif tab == 'cards' %}
+<div class="card mb-24"><div class="card-body">
+  <form method="post" action="{% url 'panel:bot_settings_save' %}">{% csrf_token %}
+    <input type="hidden" name="section" value="cards">
+    <div class="settings-section">
+      <h3>فعال‌سازی کارت به کارت</h3>
+      <div class="form-group"><div class="flex items-center justify-between"><label class="form-label mb-0">کارت به کارت</label><label class="toggle"><input type="checkbox" name="card_payment_enabled" value="1" {% if cfg.card_payment_enabled == '1' %}checked{% endif %}><span class="slider"></span></label></div></div>
+      <p class="text-muted">ربات هر بار یکی از کارت‌های فعال را به‌صورت تصادفی به کاربر نشان می‌دهد.</p>
+    </div>
+    <button class="btn btn-primary">ذخیره</button>
+  </form>
+</div></div>
+
+<div class="card mb-24">
+  <div class="card-header"><span class="card-title">{% if edit_card %}ویرایش کارت{% else %}افزودن کارت{% endif %}</span></div>
+  <div class="card-body">
+    {% if edit_card %}
+    <form method="post" action="{% url 'panel:payment_card_edit' edit_card.id %}">{% csrf_token %}
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">شماره کارت</label><input class="form-input" name="number" dir="ltr" required value="{{ edit_card.display_number }}" placeholder="6037-9918-1234-5678"></div>
+        <div class="form-group"><label class="form-label">صاحب کارت</label><input class="form-input" name="holder" value="{{ edit_card.holder }}" placeholder="نام صاحب حساب"></div>
+        <div class="form-group"><label class="form-label">نام بانک</label><input class="form-input" name="bank" value="{{ edit_card.bank }}" placeholder="مثلاً ملت، ملی، سامان"></div>
+      </div>
+      <div class="form-row" style="margin-top:.75rem">
+        <button class="btn btn-primary" type="submit">ذخیره تغییرات</button>
+        <a class="btn btn-ghost" href="{% url 'panel:bot_settings' %}?tab=cards">انصراف</a>
+      </div>
+    </form>
+    {% else %}
+    <form method="post" action="{% url 'panel:payment_card_add' %}">{% csrf_token %}
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">شماره کارت</label><input class="form-input" name="number" dir="ltr" required placeholder="6037-9918-1234-5678"></div>
+        <div class="form-group"><label class="form-label">صاحب کارت</label><input class="form-input" name="holder" placeholder="نام صاحب حساب"></div>
+        <div class="form-group"><label class="form-label">نام بانک</label><input class="form-input" name="bank" placeholder="مثلاً ملت، ملی، سامان"></div>
+      </div>
+      <div class="form-row" style="margin-top:.75rem">
+        <button class="btn btn-primary" type="submit">افزودن</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="list-stats">
+  <div class="list-stat-card"><div class="list-stat-label">کل کارت‌ها</div><div class="list-stat-value">{{ cards|length|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">فعال</div><div class="list-stat-value">{{ active_cards|fa }}</div></div>
+</div>
+
+<div class="card">
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th class="col-row">#</th>
+          <th>شماره کارت</th>
+          <th>صاحب کارت</th>
+          <th>بانک</th>
+          <th class="col-status">وضعیت</th>
+          <th class="col-actions">عملیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for card in cards %}
+        <tr>
+          <td class="col-row">{{ forloop.counter|fa }}</td>
+          <td dir="ltr"><code>{{ card.display_number }}</code></td>
+          <td>{{ card.holder|default:"—" }}</td>
+          <td>{{ card.bank|default:"—" }}</td>
+          <td class="col-status">{% if card.is_active %}<span class="badge badge-success">فعال</span>{% else %}<span class="badge badge-muted">خاموش</span>{% endif %}</td>
+          <td class="col-actions">
+            <div class="table-actions">
+              <a class="btn-icon-only" href="{% url 'panel:bot_settings' %}?tab=cards&edit={{ card.id }}" title="ویرایش">{% include "panel/includes/action_icons.html" with kind="edit" %}</a>
+              <form method="post" action="{% url 'panel:payment_card_toggle' card.id %}">{% csrf_token %}
+                <button class="btn-icon-only {% if card.is_active %}warn{% else %}success{% endif %}" type="submit" title="{% if card.is_active %}خاموش کردن{% else %}فعال کردن{% endif %}">{% include "panel/includes/action_icons.html" with kind="power" %}</button>
+              </form>
+              <form method="post" action="{% url 'panel:payment_card_delete' card.id %}" data-swal-confirm="این کارت حذف شود؟">{% csrf_token %}
+                <button class="btn-icon-only danger" type="submit" title="حذف">{% include "panel/includes/action_icons.html" with kind="delete" %}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6"><div class="empty-state">هنوز کارتی ثبت نشده. کارت اول را بالا اضافه کنید.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% elif tab == 'support' %}
+<div class="card"><div class="card-body">
+  <form method="post" action="{% url 'panel:bot_settings_save' %}">{% csrf_token %}
+    <input type="hidden" name="section" value="support">
+    <div class="form-row">
+      <div class="form-group"><label class="form-label">تلگرام پشتیبانی</label><input class="form-input" name="support_username" value="{{ cfg.support_username }}" dir="ltr"></div>
+      <div class="form-group"><label class="form-label">ایمیل</label><input class="form-input" name="support_email" value="{{ cfg.support_email }}" dir="ltr"></div>
+    </div>
+    <div class="form-group"><label class="form-label">متن پشتیبانی</label><textarea class="form-textarea" name="support_text" rows="6">{{ cfg.support_text }}</textarea></div>
+    <button class="btn btn-primary">ذخیره پشتیبانی</button>
+  </form>
+</div></div>
+{% endif %}
+{% endblock %}

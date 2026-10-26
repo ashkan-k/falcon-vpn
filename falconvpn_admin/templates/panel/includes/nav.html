@@ -1,0 +1,69 @@
+{% load jalali_tags %}
+<a class="sidebar-nav-item {% if active_menu == 'dashboard' %}active{% endif %}" href="{% url 'panel:dashboard' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/></svg></span>
+  <span>داشبورد</span>
+</a>
+<a class="sidebar-nav-item {% if active_menu == 'orders' %}active{% endif %}" href="{% url 'panel:orders' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><path d="M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2"/></svg></span>
+  <span>سفارش‌ها</span>
+  {% if nav_pending %}<span class="nav-badge">{{ nav_pending|fa }}</span>{% endif %}
+</a>
+<a class="sidebar-nav-item {% if active_menu == 'receipts' %}active{% endif %}" href="{% url 'panel:receipts' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg></span>
+  <span>رسیدها</span>
+  {% if nav_receipts %}<span class="nav-badge danger">{{ nav_receipts|fa }}</span>{% endif %}
+</a>
+<a class="sidebar-nav-item {% if active_menu == 'users' %}active{% endif %}" href="{% url 'panel:users' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+  <span>کاربران</span>
+</a>
+<a class="sidebar-nav-item {% if active_menu == 'payments' %}active{% endif %}" href="{% url 'panel:payments' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2"/><path d="M1 10h22"/></svg></span>
+  <span>پرداخت‌ها</span>
+</a>
+<a class="sidebar-nav-item {% if active_menu == 'tickets' %}active{% endif %}" href="{% url 'panel:tickets' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M15 5v2M15 11v2M15 17v2M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg></span>
+  <span>تیکت‌ها</span>
+  {% if nav_tickets %}<span class="nav-badge">{{ nav_tickets|fa }}</span>{% endif %}
+</a>
+{% if is_manager %}
+<a class="sidebar-nav-item {% if active_menu == 'accounting' %}active{% endif %}" href="{% url 'panel:accounting' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
+  <span>حسابداری</span>
+</a>
+<a class="sidebar-nav-item {% if active_menu == 'plans' %}active{% endif %}" href="{% url 'panel:plans' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg></span>
+  <span>پلن‌ها</span>
+</a>
+<a class="sidebar-nav-item {% if active_menu == 'discounts' %}active{% endif %}" href="{% url 'panel:discounts' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><path d="M7 7h.01"/></svg></span>
+  <span>کد تخفیف</span>
+</a>
+<a class="sidebar-nav-item {% if active_menu == 'servers' %}active{% endif %}" href="{% url 'panel:servers' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M2 3h20v6H2zM2 15h20v6H2zM6 7h.01M6 19h.01"/></svg></span>
+  <span>سرورها</span>
+</a>
+<a class="sidebar-nav-item {% if active_menu == 'staff' %}active{% endif %}" href="{% url 'panel:staff' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
+  <span>مدیران</span>
+</a>
+<a class="sidebar-nav-item {% if active_menu == 'resellers' %}active{% endif %}" href="{% url 'panel:resellers' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+  <span>نمایندگان</span>
+</a>
+<a class="sidebar-nav-item {% if active_menu == 'audit' %}active{% endif %}" href="{% url 'panel:audit' %}">
+
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
+  <span>گزارش فعالیت</span>
+</a>
+{% endif %}
+<a class="sidebar-nav-item {% if active_menu == 'broadcast' %}active{% endif %}" href="{% url 'panel:broadcast' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M3 11l18-8v18l-18-8z"/><path d="M11 11v6"/></svg></span>
+  <span>ارسال همگانی</span>
+</a>
+{% if is_manager %}
+<a class="sidebar-nav-item {% if active_menu == 'settings' %}active{% endif %}" href="{% url 'panel:bot_settings' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68 1.65 1.65 0 0 0 10 3.17V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+  <span>تنظیمات ربات</span>
+</a>
+{% endif %}

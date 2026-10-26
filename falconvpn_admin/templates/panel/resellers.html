@@ -1,0 +1,87 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | نمایندگان{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">نمایندگان</h1>
+    <p class="page-subtitle">فروش عمده به همکاران: موجودی اعتباری و قیمت اختصاصی هر پلن</p>
+  </div>
+</div>
+<div class="info-callout mb-24">
+  <strong>این صفحه چه کاربردی دارد؟</strong>
+  <p>اگر کسی را به‌عنوان نماینده (ریسلر) تعریف کنید، می‌تواند با موجودی اعتباری یا قیمت پایین‌تر برای مشتری‌هایش اشتراک بسازد. برای فروش مستقیم به کاربر نهایی لازم نیست؛ فقط وقتی شبکه فروش واسطه دارید از این بخش استفاده کنید.</p>
+</div>
+<div class="card mb-24">
+  <div class="card-header"><span class="card-title">نماینده جدید</span></div>
+  <div class="card-body">
+    <form method="post" class="inline-form">{% csrf_token %}
+      <div class="form-group">
+        <label class="form-label">آیدی یا یوزرنیم تلگرام</label>
+        <input class="form-input" name="user_id" required dir="ltr" placeholder="123456789 یا ashkan_k81">
+      </div>
+      <div class="form-group">
+        <label class="form-label">نام</label>
+        <input class="form-input" name="name" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">موجودی اولیه</label>
+        <input class="form-input" name="balance" type="number" value="0" dir="ltr">
+      </div>
+      <div class="form-group" style="align-self:end">
+        <button class="btn btn-primary" type="submit">ذخیره</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% for r in resellers %}
+<div class="card mb-24">
+  <div class="card-header">
+    <span class="card-title">{{ r.name }}</span>
+    {% if r.active %}<span class="badge badge-success">فعال</span>{% else %}<span class="badge badge-danger">خاموش</span>{% endif %}
+  </div>
+  <div class="card-body">
+    <p class="text-secondary mb-16">تلگرام {{ r.user_id|fa }} · موجودی {{ r.balance|toman }} تومان</p>
+    <form method="post" action="{% url 'panel:reseller_balance' r.id %}" class="inline-form mb-16">{% csrf_token %}
+      <div class="form-group">
+        <label class="form-label">موجودی</label>
+        <input class="form-input" name="balance" type="number" value="{{ r.balance }}" dir="ltr">
+      </div>
+      <div class="form-group" style="align-self:end">
+        <label class="form-check"><input type="checkbox" name="active" value="1" {% if r.active %}checked{% endif %}> فعال</label>
+      </div>
+      <div class="form-group" style="align-self:end">
+        <button class="btn btn-outline btn-sm" type="submit">به‌روزرسانی</button>
+      </div>
+    </form>
+    <form method="post" action="{% url 'panel:reseller_price' r.id %}" class="inline-form">{% csrf_token %}
+      <div class="form-group grow">
+        <label class="form-label">پلن</label>
+        <select class="form-select" name="plan_id">{% for plan in plans %}<option value="{{ plan.id }}">{{ plan.name }} ({{ plan.price|toman }})</option>{% endfor %}</select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">قیمت نماینده</label>
+        <input class="form-input" name="price" type="number" required dir="ltr">
+      </div>
+      <div class="form-group" style="align-self:end">
+        <button class="btn btn-primary btn-sm" type="submit">ثبت قیمت</button>
+      </div>
+    </form>
+    {% if r.prices.all %}
+    <div class="table-wrapper mt-16">
+      <table class="data-table">
+        <thead><tr><th>پلن</th><th>قیمت نماینده</th></tr></thead>
+        <tbody>
+          {% for price in r.prices.all %}
+          <tr><td>{{ price.plan_id }}</td><td>{{ price.price|toman }} تومان</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% empty %}
+<div class="card"><div class="empty-state">هنوز نماینده‌ای ثبت نشده. اگر فروش مستقیم دارید این بخش را خالی بگذارید.</div></div>
+{% endfor %}
+{% endblock %}

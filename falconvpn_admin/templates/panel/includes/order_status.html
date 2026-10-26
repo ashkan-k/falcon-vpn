@@ -1,0 +1,6 @@
+{% if order.status == "paid" %}<span class="badge badge-success">پرداخت‌شده</span>
+{% elif order.status == "awaiting_review" %}<span class="badge badge-warning">بررسی رسید</span>
+{% elif order.status == "pending" %}<span class="badge badge-info">در انتظار</span>
+{% elif order.status == "failed" %}<span class="badge badge-danger">رد شده</span>
+{% elif order.status == "cancelled" %}<span class="badge badge-muted">لغو شده</span>
+{% else %}<span class="badge badge-muted">{{ order.get_status_display }}</span>{% endif %}

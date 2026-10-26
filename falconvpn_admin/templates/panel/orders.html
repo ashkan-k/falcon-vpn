@@ -1,0 +1,138 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | سفارش‌ها{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">سفارش‌ها</h1>
+    <p class="page-subtitle">مدیریت سفارش‌های فروش</p>
+  </div>
+  <div class="page-actions">
+    {% if is_manager %}
+    <form method="post" action="{% url 'panel:accounting_settle' %}" data-swal-confirm="همه سفارش‌های پرداخت‌شده تا این لحظه از حسابداری خارج شوند و هزینه‌ها و برداشت‌ها پاک شوند تا مانده شرکا صفر شود؟ سفارش‌های بعدی دوباره حساب می‌شوند. VPN کاربران عوض نمی‌شود.">{% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button class="btn btn-outline btn-sm" type="submit">صفر کردن حسابداری تا الان</button>
+    </form>
+    {% endif %}
+    <a href="{% url 'panel:orders_export' %}?tab={{ tab }}" class="btn btn-outline btn-sm">خروجی اکسل</a>
+  </div>
+</div>
+
+<div class="list-stats">
+  <div class="list-stat-card"><div class="list-stat-label">کل سفارش</div><div class="list-stat-value">{{ list_stats.total|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">پرداخت‌شده</div><div class="list-stat-value">{{ list_stats.paid|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">در انتظار</div><div class="list-stat-value">{{ list_stats.pending|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">بررسی رسید</div><div class="list-stat-value">{{ list_stats.review|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">درآمد موفق</div><div class="list-stat-value">{{ list_stats.revenue|toman }} <small>تومان</small></div></div>
+</div>
+
+<div class="tabs">
+  <a class="tab-item {% if tab == 'all' %}active{% endif %}" href="?tab=all">همه ({{ counts.all|fa }})</a>
+  <a class="tab-item {% if tab == 'paid' %}active{% endif %}" href="?tab=paid">پرداخت‌شده ({{ counts.paid|fa }})</a>
+  <a class="tab-item {% if tab == 'unpaid' %}active{% endif %}" href="?tab=unpaid">پرداخت‌نشده ({{ counts.unpaid|fa }})</a>
+  <a class="tab-item {% if tab == 'review' %}active{% endif %}" href="?tab=review">بررسی رسید ({{ counts.review|fa }})</a>
+  <a class="tab-item {% if tab == 'rejected' %}active{% endif %}" href="?tab=rejected">رد شده ({{ counts.rejected|fa }})</a>
+  <a class="tab-item {% if tab == 'cancelled' %}active{% endif %}" href="?tab=cancelled">لغو شده ({{ counts.cancelled|fa }})</a>
+</div>
+
+<div class="filter-card">
+  <form method="get" class="filter-form">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <div class="filter-search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input class="search-input" name="q" value="{{ q }}" placeholder="جستجو شناسه، کاربر یا پلن">
+    </div>
+    <select class="form-select" name="receipt">
+      <option value="">همه رسیدها</option>
+      <option value="1" {% if has_receipt == '1' %}selected{% endif %}>دارای رسید</option>
+      <option value="0" {% if has_receipt == '0' %}selected{% endif %}>بدون رسید</option>
+    </select>
+    <button class="btn btn-primary btn-sm" type="submit">اعمال فیلتر</button>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-wrapper">
+    <table class="data-table data-table-dense">
+      <thead>
+        <tr>
+          <th class="col-row">#</th>
+          <th class="col-id">شناسه</th>
+          <th class="col-user">کاربر</th>
+          <th class="col-plan">پلن</th>
+          <th class="col-amount">مبلغ</th>
+          <th class="col-method">روش</th>
+          <th class="col-status">وضعیت</th>
+          <th class="col-receipt">رسید</th>
+          <th class="col-date">تاریخ</th>
+          <th class="col-actions">عملیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for order in page_obj %}
+        <tr>
+          <td class="col-row">{{ page_obj.start_index|add:forloop.counter0|fa }}</td>
+          <td class="col-id">#{{ order.id|fa }}</td>
+          <td class="col-user"><a href="{% url 'panel:user_detail' order.user_id %}">{{ order.user_id|fa }}</a></td>
+          <td class="col-plan" title="{{ order.plan_display }}">{{ order.plan_display }}</td>
+          <td class="col-amount">
+            {{ order.amount|toman }}
+            {% if order.skip_accounting %}<div class="text-muted">خارج از حساب</div>{% endif %}
+          </td>
+          <td class="col-method">
+            {% with m=order.display_pay_method|default:order.payment_method %}
+            {% if m == 'card' or m == 'card_to_card' or m == 'receipt' %}
+            <span class="badge badge-info">{{ m|fa_pay_method }}</span>
+            {% elif m == 'online' or m == 'online_wallet' or m == 'wallet' %}
+            <span class="badge badge-success">{{ m|fa_pay_method }}</span>
+            {% else %}
+            <span class="badge badge-muted">{{ m|fa_pay_method }}</span>
+            {% endif %}
+            {% endwith %}
+          </td>
+          <td class="col-status">{% include "panel/includes/order_status.html" with order=order %}</td>
+          <td class="col-receipt">
+            {% if order.receipt_file %}
+            <a href="/falcon-media/receipts/{{ order.receipt_file }}" target="_blank" class="receipt-thumb-sm" title="مشاهده رسید">
+              <img src="/falcon-media/receipts/{{ order.receipt_file }}" alt="رسید">
+            </a>
+            {% else %}
+            <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="col-date">{{ order.created_at|jdate }}</td>
+          <td class="col-actions">
+            <div class="table-actions">
+              <a class="btn-icon-only" href="{% url 'panel:order_detail' order.id %}" title="جزئیات">{% include "panel/includes/action_icons.html" with kind="view" %}</a>
+              {% if is_manager %}
+              <form method="post" action="{% url 'panel:order_accounting_toggle' order.id %}" data-swal-confirm="{% if order.skip_accounting %}سفارش #{{ order.id }} دوباره وارد حسابداری شود؟{% else %}سفارش #{{ order.id }} از حسابداری خارج شود؟ مبلغش در سهم شرکا حساب نمی‌شود و VPN عوض نمی‌شود.{% endif %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button class="btn-icon-only {% if order.skip_accounting %}success{% else %}warn{% endif %}" type="submit" title="{% if order.skip_accounting %}برگرداندن به حسابداری{% else %}خارج از حسابداری{% endif %}">
+                  {% if order.skip_accounting %}{% include "panel/includes/action_icons.html" with kind="check" %}{% else %}{% include "panel/includes/action_icons.html" with kind="skip" %}{% endif %}
+                </button>
+              </form>
+              {% endif %}
+              {% if order.status != 'cancelled' %}
+              <form method="post" action="{% url 'panel:order_cancel' order.id %}" data-swal-confirm="سفارش #{{ order.id }} لغو شود؟{% if order.status == 'paid' %} کانفیگ VPN هم منقضی می‌شود.{% endif %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'panel:orders' %}?tab={{ tab }}">
+                <button class="btn-icon-only warn" type="submit" title="لغو">{% include "panel/includes/action_icons.html" with kind="cancel" %}</button>
+              </form>
+              {% endif %}
+              <form method="post" action="{% url 'panel:order_delete' order.id %}" data-swal-confirm="سفارش #{{ order.id }} حذف شود؟{% if order.status == 'paid' %} کانفیگ VPN هم منقضی و حذف منطقی می‌شود.{% endif %}">
+                {% csrf_token %}
+                <button class="btn-icon-only danger" type="submit" title="حذف">{% include "panel/includes/action_icons.html" with kind="delete" %}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="10"><div class="empty-state"><p>سفارشی با این فیلتر نیست.</p></div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "panel/includes/pagination.html" %}
+{% endblock %}

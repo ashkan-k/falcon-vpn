@@ -1,0 +1,78 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | پلن‌ها{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">پلن‌ها</h1>
+    <p class="page-subtitle">حجم، مدت و قیمت اشتراک‌هایی که ربات برای خرید نشان می‌دهد</p>
+  </div>
+  <div class="page-actions">
+    <form method="post" action="{% url 'panel:plans_sync' %}" style="display:inline">{% csrf_token %}
+      <button class="btn btn-sm" type="submit">همگام‌سازی با فروشگاه</button>
+    </form>
+    <a href="{% url 'panel:plan_create' %}" class="btn btn-primary btn-sm">پلن جدید</a>
+  </div>
+</div>
+
+<div class="list-stats">
+  <div class="list-stat-card"><div class="list-stat-label">کل پلن‌ها</div><div class="list-stat-value">{{ list_stats.total|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">فعال</div><div class="list-stat-value">{{ list_stats.active|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">خاموش</div><div class="list-stat-value">{{ list_stats.inactive|fa }}</div></div>
+</div>
+
+<div class="card">
+  <div class="table-wrapper">
+    <table class="data-table data-table-auto">
+      <colgroup>
+        <col style="width:6%">
+        <col style="width:28%">
+        <col style="width:14%">
+        <col style="width:10%">
+        <col style="width:10%">
+        <col style="width:12%">
+        <col style="width:8%">
+        <col style="width:12%">
+      </colgroup>
+      <thead>
+        <tr>
+          <th class="col-row">#</th>
+          <th>پلن</th>
+          <th>شناسه</th>
+          <th>حجم</th>
+          <th>مدت</th>
+          <th>قیمت</th>
+          <th>وضعیت</th>
+          <th class="col-actions">عملیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in plans %}
+        <tr>
+          <td class="col-row">{{ forloop.counter|fa }}</td>
+          <td>{{ p.emoji }} {{ p.name }}</td>
+          <td dir="ltr">{{ p.id }}</td>
+          <td>{{ p.data_limit_gb|fa }} گیگ</td>
+          <td>{{ p.days|fa }} روز</td>
+          <td>{{ p.price|toman }}</td>
+          <td>{% if p.is_active %}<span class="badge badge-success">فعال</span>{% else %}<span class="badge badge-danger">خاموش</span>{% endif %}</td>
+          <td class="col-actions">
+            <div class="table-actions">
+              <a class="btn-icon-only" href="{% url 'panel:plan_edit' p.id %}" title="ویرایش">{% include "panel/includes/action_icons.html" with kind="edit" %}</a>
+              <form method="post" action="{% url 'panel:plan_toggle' p.id %}">{% csrf_token %}
+                <button class="btn-icon-only {% if p.is_active %}warn{% else %}success{% endif %}" type="submit" title="{% if p.is_active %}خاموش{% else %}روشن{% endif %}">{% include "panel/includes/action_icons.html" with kind="power" %}</button>
+              </form>
+              <form method="post" action="{% url 'panel:plan_delete' p.id %}" data-swal-confirm="این پلن حذف شود؟">{% csrf_token %}
+                <button class="btn-icon-only danger" type="submit" title="حذف">{% include "panel/includes/action_icons.html" with kind="delete" %}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8"><div class="empty-state">پلنی نیست.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

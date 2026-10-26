@@ -1,0 +1,13 @@
+{% load jalali_tags %}
+{% if page_obj.paginator.num_pages > 1 %}
+<div class="pagination">
+  {% if page_obj.has_previous %}
+  <a href="?page={{ page_obj.previous_page_number }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if tab %}&tab={{ tab }}{% endif %}{% if filter_ban %}&ban={{ filter_ban }}{% endif %}{% if filter_active %}&active={{ filter_active }}{% endif %}{% if filter_wallet %}&wallet={{ filter_wallet }}{% endif %}{% if has_receipt %}&receipt={{ has_receipt }}{% endif %}{% if pstatus %}&status={{ pstatus }}{% endif %}{% if ptype %}&type={{ ptype }}{% endif %}{% if filter_action %}&action={{ filter_action }}{% endif %}{% if filter_type %}&type={{ filter_type }}{% endif %}{% if filter_admin %}&admin={{ filter_admin|urlencode }}{% endif %}">‹</a>
+  {% endif %}
+  <a class="active" href="#">{{ page_obj.number|fa }}</a>
+  <span class="text-muted" style="padding:0 8px">از {{ page_obj.paginator.num_pages|fa }}</span>
+  {% if page_obj.has_next %}
+  <a href="?page={{ page_obj.next_page_number }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if tab %}&tab={{ tab }}{% endif %}{% if filter_ban %}&ban={{ filter_ban }}{% endif %}{% if filter_active %}&active={{ filter_active }}{% endif %}{% if filter_wallet %}&wallet={{ filter_wallet }}{% endif %}{% if has_receipt %}&receipt={{ has_receipt }}{% endif %}{% if pstatus %}&status={{ pstatus }}{% endif %}{% if ptype %}&type={{ ptype }}{% endif %}{% if filter_action %}&action={{ filter_action }}{% endif %}{% if filter_type %}&type={{ filter_type }}{% endif %}{% if filter_admin %}&admin={{ filter_admin|urlencode }}{% endif %}">›</a>
+  {% endif %}
+</div>
+{% endif %}

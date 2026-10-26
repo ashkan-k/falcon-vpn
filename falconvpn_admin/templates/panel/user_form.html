@@ -1,0 +1,54 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | {% if mode == 'edit' %}ویرایش کاربر{% else %}کاربر جدید{% endif %}{% endblock %}
+{% block content %}
+<div class="page-header page-header-with-back">
+  {% url 'panel:users' as users_back %}
+  {% include "panel/includes/back_link.html" with back_url=users_back back_label="بازگشت به کاربران" %}
+
+  <div>
+    <h1 class="page-title">{% if mode == 'edit' %}ویرایش کاربر{% else %}ثبت کاربر دستی{% endif %}</h1>
+    <p class="page-subtitle">{% if mode == 'edit' %}ویرایش اطلاعات کاربر تلگرام{% else %}افزودن کاربر خارج از مسیر ربات{% endif %}</p>
+  </div>
+</div>
+
+<div class="card" style="max-width:720px">
+  <div class="card-body">
+    <form method="post" class="form-stack">
+      {% csrf_token %}
+      <div class="form-group">
+        <label class="form-label">آیدی تلگرام</label>
+        <input class="form-input" name="user_id" type="number" dir="ltr" required {% if mode == 'edit' %}value="{{ bot_user.user_id }}" readonly{% else %}value="{{ form.user_id|default:'' }}"{% endif %}>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">نام</label>
+          <input class="form-input" name="first_name" value="{% if mode == 'edit' %}{{ bot_user.first_name|default:'' }}{% else %}{{ form.first_name|default:'' }}{% endif %}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">یوزرنیم تلگرام</label>
+          <input class="form-input" name="username" dir="ltr" placeholder="بدون @" value="{% if mode == 'edit' %}{{ bot_user.username|default:'' }}{% else %}{{ form.username|default:'' }}{% endif %}">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">یوزرنیم پنل</label>
+          <input class="form-input" name="marzban_username" dir="ltr" value="{% if mode == 'edit' %}{{ bot_user.marzban_username|default:'' }}{% else %}{{ form.marzban_username|default:'' }}{% endif %}">
+        </div>
+        <div class="form-group">
+          <label class="form-label">موجودی کیف پول (تومان)</label>
+          <input class="form-input" name="wallet_balance" type="number" dir="ltr" value="{% if mode == 'edit' %}{{ bot_user.wallet_balance|default:0 }}{% else %}0{% endif %}">
+        </div>
+      </div>
+      <label class="form-check mb-16">
+        <input type="checkbox" name="is_banned" value="1" {% if mode == 'edit' and bot_user.is_banned %}checked{% endif %}>
+        حساب مسدود باشد
+      </label>
+      <div class="action-bar">
+        <button class="btn btn-primary" type="submit">ذخیره</button>
+        <a class="btn btn-ghost" href="{% if mode == 'edit' %}{% url 'panel:user_detail' bot_user.user_id %}{% else %}{% url 'panel:users' %}{% endif %}">انصراف</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

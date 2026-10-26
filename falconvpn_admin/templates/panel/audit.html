@@ -1,0 +1,84 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | گزارش فعالیت{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">گزارش فعالیت</h1>
+    <p class="page-subtitle">لاگ کامل اقدامات ادمین‌ها با جزئیات درخواست</p>
+  </div>
+</div>
+
+<div class="filter-card">
+  <form method="get" class="filter-form">
+    <div class="filter-search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input class="search-input" name="q" value="{{ q }}" placeholder="جستجو در ادمین، عمل، هدف، آی‌پی...">
+    </div>
+    <select class="form-select" name="admin">
+      <option value="">همه ادمین‌ها</option>
+      {% for name in admins %}
+      <option value="{{ name }}" {% if filter_admin == name %}selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+    <select class="form-select" name="action">
+      <option value="">همه عمل‌ها</option>
+      {% for key, label in action_choices %}
+      <option value="{{ key }}" {% if filter_action == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select class="form-select" name="type">
+      <option value="">همه انواع</option>
+      {% for key, label in type_choices %}
+      <option value="{{ key }}" {% if filter_type == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn-primary btn-sm" type="submit">فیلتر</button>
+    {% if q or filter_action or filter_type or filter_admin %}
+    <a class="btn btn-ghost btn-sm" href="{% url 'panel:audit' %}">پاک کردن</a>
+    {% endif %}
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th class="col-row">#</th>
+          <th>زمان</th>
+          <th>ادمین</th>
+          <th>عمل</th>
+          <th>هدف</th>
+          <th>جزئیات</th>
+          <th>آی‌پی</th>
+          <th class="col-actions">عملیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td class="col-row">{% if page_obj %}{{ page_obj.start_index|add:forloop.counter0|fa }}{% else %}{{ forloop.counter|fa }}{% endif %}</td>
+          <td>{{ row.created_at|jdate }}</td>
+          <td>{{ row.admin_name }}</td>
+          <td><span class="badge badge-info">{{ row.display_action }}</span></td>
+          <td>
+            {% if row.subject_description %}{{ row.subject_description }}
+            {% elif row.target %}{{ row.target }}
+            {% else %}—{% endif %}
+          </td>
+          <td class="cell-ellipsis">{{ row.detail|fa_detail }}</td>
+          <td dir="ltr">{{ row.ip_address|default:"—" }}</td>
+          <td class="col-actions">
+            <div class="table-actions">
+              <a class="btn-icon-only" href="{% url 'panel:audit_detail' row.id %}" title="جزئیات">{% include "panel/includes/action_icons.html" with kind="view" %}</a>
+            </div>
+          </td>
+        </tr>
+        {% empty %}<tr><td colspan="8"><div class="empty-state">رویدادی ثبت نشده.</div></td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "panel/includes/pagination.html" %}
+{% endblock %}

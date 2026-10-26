@@ -1,0 +1,1464 @@
+"""ویوهای پیشرفته پنل ادمین"""
+from __future__ import annotations
+
+import html
+import json
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth import logout
+from django.contrib.auth.decorators import login_required, user_passes_test
+from django.contrib.auth.views import LoginView
+from django.core.paginator import Paginator
+from django.db.models import Count, Q, Sum
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from .access import manager_required
+from .models import (
+    AccountingSkip,
+    BotSetting,
+    BotUser,
+    Invoice,
+    Order,
+    Payment,
+    PaymentCard,
+    Plan,
+    Refund,
+    UserNote,
+    UserTag,
+    VpnServer,
+)
+from .payment_cards import format_card_number, migrate_legacy_single_card, normalize_card_number
+from .marzban import generate_marzban_username, pick_direct_link
+from .services import client_for, issue_invoice, link_message, log_action
+from .plan_defaults import (
+    DEFAULT_SETTINGS,
+    SETTING_KEYS,
+    seed_default_plans,
+    seed_default_settings,
+)
+from .jalali import format_jalali
+from .labels import payment_method_label, resolve_order_pay_method, status_label
+from .referral import apply_referral_reward
+
+
+def _attach_order_pay_methods(orders) -> None:
+    """برای هر سفارش، روش پرداخت قابل‌نمایش را از payments/رسید استخراج می‌کند."""
+    order_list = list(orders)
+    if not order_list:
+        return
+    ids = [o.id for o in order_list]
+    pays = Payment.objects.filter(order_id__in=ids).order_by("-id")
+    by_order: dict[int, list[str]] = {}
+    for p in pays:
+        by_order.setdefault(p.order_id, []).append(p.payment_type or "")
+    for order in order_list:
+        method = resolve_order_pay_method(
+            order.payment_method,
+            payment_types=by_order.get(order.id),
+            has_receipt=bool(order.receipt_file),
+        )
+        order.display_pay_method = method
+        # همگام‌سازی دیتابیس برای سفارش‌های قدیمی که pending مانده‌اند
+        current = (order.payment_method or "").strip().lower()
+        if method != "pending" and current in {"", "pending"} and method != current:
+            Order.objects.filter(id=order.id).update(payment_method=method)
+            order.payment_method = method
+
+
+
+def staff_required(view):
+    return login_required(user_passes_test(lambda u: u.is_staff)(view))
+
+
+class PanelLoginView(LoginView):
+    template_name = "panel/login.html"
+    redirect_authenticated_user = True
+
+    def get_success_url(self):
+        return self.get_redirect_url() or reverse("panel:dashboard")
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        log_action(self.request.user.get_username(), "login", self.request.user.get_username())
+        return response
+
+
+# نام‌های درخواستی برای urls.py
+login_view = PanelLoginView.as_view()
+
+
+def panel_logout(request):
+    if request.user.is_authenticated:
+        log_action(request.user.get_username(), "logout", request.user.get_username())
+    logout(request)
+    return redirect("panel:login")
+
+
+def _pending_count() -> int:
+    return Order.objects.filter(status__in=["pending", "awaiting_review"]).count()
+
+
+def _receipt_count() -> int:
+    return (
+        Order.objects.filter(status="awaiting_review")
+        .exclude(receipt_file__isnull=True)
+        .exclude(receipt_file="")
+        .count()
+    )
+
+
+def _base_ctx(active: str) -> dict:
+    return {
+        "active_menu": active,
+        "pending_count": _pending_count(),
+        "receipt_count": _receipt_count(),
+    }
+
+
+def _telegram_send(chat_id: int, text: str) -> bool:
+    token = settings.BOT_TOKEN
+    if not token:
+        return False
+    try:
+        payload = json.dumps(
+            {"chat_id": int(chat_id), "text": text, "parse_mode": "HTML"}
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status == 200
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return False
+
+
+@staff_required
+def dashboard(request):
+    seed_default_settings()
+    today = timezone.now().date()
+    week_ago = today - timedelta(days=7)
+
+    order_stats = Order.objects.aggregate(
+        total=Count("id"),
+        paid=Count("id", filter=Q(status="paid")),
+        pending=Count("id", filter=Q(status__in=["pending", "awaiting_review"])),
+        unpaid=Count("id", filter=Q(status__in=["pending", "awaiting_review"])),
+        cancelled=Count("id", filter=Q(status="cancelled")),
+        failed=Count("id", filter=Q(status="failed")),
+        with_receipt=Count(
+            "id",
+            filter=Q(status="awaiting_review")
+            & ~Q(receipt_file__isnull=True)
+            & ~Q(receipt_file=""),
+        ),
+        revenue=Sum("amount", filter=Q(status="paid")),
+        revenue_today=Sum(
+            "amount", filter=Q(status="paid", created_at__date=today)
+        ),
+        revenue_week=Sum(
+            "amount", filter=Q(status="paid", created_at__date__gte=week_ago)
+        ),
+        orders_today=Count("id", filter=Q(created_at__date=today)),
+    )
+
+    ctx = _base_ctx("dashboard")
+    ctx.update(
+        {
+            "stats": {
+                "orders_total": order_stats["total"] or 0,
+                "paid": order_stats["paid"] or 0,
+                "pending": order_stats["pending"] or 0,
+                "unpaid": order_stats["unpaid"] or 0,
+                "failed": order_stats["failed"] or 0,
+                "cancelled": order_stats["cancelled"] or 0,
+                "with_receipt": order_stats["with_receipt"] or 0,
+                "revenue": int(order_stats["revenue"] or 0),
+                "revenue_today": int(order_stats["revenue_today"] or 0),
+                "revenue_week": int(order_stats["revenue_week"] or 0),
+                "orders_today": order_stats["orders_today"] or 0,
+                "users_total": BotUser.objects.count(),
+                "users_active": BotUser.objects.filter(
+                    marzban_username__isnull=False, is_banned=False
+                )
+                .exclude(marzban_username="")
+                .count(),
+                "users_banned": BotUser.objects.filter(is_banned=True).count(),
+                "users_today": BotUser.objects.filter(created_at__date=today).count(),
+                "payments_total": Payment.objects.count(),
+            },
+            "recent_orders": Order.objects.all()[:10],
+            "pending_receipts": Order.objects.filter(status="awaiting_review")
+            .exclude(receipt_file__isnull=True)
+            .exclude(receipt_file="")[:6],
+        }
+    )
+    try:
+        from .ops_views import dashboard_extra
+
+        ctx.update(dashboard_extra())
+    except Exception:
+        ctx.update({"revenue_month": 0, "chart": [], "health": [], "open_tickets": 0})
+    return render(request, "panel/dashboard.html", ctx)
+
+
+# نام درخواستی برای urls.py
+dashboard_view = dashboard
+
+
+@staff_required
+def users_list(request):
+    q = (request.GET.get("q") or "").strip()
+    filter_ban = (request.GET.get("ban") or "").strip()
+    filter_active = (request.GET.get("active") or "").strip()
+    wallet = (request.GET.get("wallet") or "").strip()
+
+    qs = BotUser.objects.all()
+    if q:
+        filters = (
+            Q(username__icontains=q)
+            | Q(first_name__icontains=q)
+            | Q(marzban_username__icontains=q)
+        )
+        if q.isdigit():
+            filters = filters | Q(user_id=int(q))
+        qs = qs.filter(filters)
+    if filter_ban == "1":
+        qs = qs.filter(is_banned=True)
+    elif filter_ban == "0":
+        qs = qs.filter(is_banned=False)
+    if filter_active == "1":
+        qs = qs.filter(marzban_username__isnull=False).exclude(marzban_username="")
+    elif filter_active == "0":
+        qs = qs.filter(Q(marzban_username__isnull=True) | Q(marzban_username=""))
+    if wallet == "1":
+        qs = qs.filter(wallet_balance__gt=0)
+    elif wallet == "0":
+        qs = qs.filter(Q(wallet_balance__isnull=True) | Q(wallet_balance=0))
+
+    page_obj = Paginator(qs, 20).get_page(request.GET.get("page"))
+    ctx = _base_ctx("users")
+    ctx.update(
+        {
+            "page_obj": page_obj,
+            "q": q,
+            "filter_ban": filter_ban,
+            "filter_active": filter_active,
+            "filter_wallet": wallet,
+            "list_stats": {
+                "total": BotUser.objects.count(),
+                "active": BotUser.objects.filter(marzban_username__isnull=False, is_banned=False)
+                .exclude(marzban_username="")
+                .count(),
+                "banned": BotUser.objects.filter(is_banned=True).count(),
+                "wallet": BotUser.objects.filter(wallet_balance__gt=0).count(),
+                "filtered": qs.count(),
+            },
+        }
+    )
+    return render(request, "panel/users.html", ctx)
+
+
+@staff_required
+def user_create(request):
+    ctx = _base_ctx("users")
+    if request.method == "POST":
+        try:
+            user_id = int((request.POST.get("user_id") or "").strip())
+        except ValueError:
+            messages.error(request, "آیدی تلگرام باید عدد باشد.")
+            return render(request, "panel/user_form.html", {**ctx, "mode": "create"})
+        if BotUser.objects.filter(user_id=user_id).exists():
+            messages.error(request, "این آیدی قبلاً ثبت شده است.")
+            return render(request, "panel/user_form.html", {**ctx, "mode": "create", "form": request.POST})
+        BotUser.objects.create(
+            user_id=user_id,
+            username=(request.POST.get("username") or "").strip() or None,
+            first_name=(request.POST.get("first_name") or "").strip() or None,
+            marzban_username=(request.POST.get("marzban_username") or "").strip() or None,
+            wallet_balance=int(request.POST.get("wallet_balance") or 0),
+            is_banned=request.POST.get("is_banned") == "1",
+            created_at=timezone.now(),
+        )
+        log_action(request.user.get_username(), "user_create", str(user_id))
+        messages.success(request, f"کاربر {user_id} ساخته شد.")
+        return redirect("panel:user_detail", user_id=user_id)
+    return render(request, "panel/user_form.html", {**ctx, "mode": "create"})
+
+
+@staff_required
+def user_edit(request, user_id: int):
+    user = get_object_or_404(BotUser, user_id=user_id)
+    ctx = _base_ctx("users")
+    if request.method == "POST":
+        user.username = (request.POST.get("username") or "").strip() or None
+        user.first_name = (request.POST.get("first_name") or "").strip() or None
+        user.marzban_username = (request.POST.get("marzban_username") or "").strip() or None
+        try:
+            user.wallet_balance = int(request.POST.get("wallet_balance") or 0)
+        except ValueError:
+            user.wallet_balance = 0
+        user.is_banned = request.POST.get("is_banned") == "1"
+        user.save(
+            update_fields=["username", "first_name", "marzban_username", "wallet_balance", "is_banned"]
+        )
+        log_action(request.user.get_username(), "user_edit", str(user_id))
+        messages.success(request, "اطلاعات کاربر ذخیره شد.")
+        return redirect("panel:user_detail", user_id=user_id)
+    return render(request, "panel/user_form.html", {**ctx, "mode": "edit", "bot_user": user})
+
+
+@staff_required
+@require_POST
+def user_delete(request, user_id: int):
+    user = get_object_or_404(BotUser, user_id=user_id)
+    UserNote.objects.filter(user_id=user_id).delete()
+    UserTag.objects.filter(user_id=user_id).delete()
+    user.delete()
+    log_action(request.user.get_username(), "user_delete", str(user_id))
+    messages.success(request, f"کاربر {user_id} حذف شد.")
+    return redirect("panel:users")
+
+
+@staff_required
+def user_detail(request, user_id: int):
+    user = get_object_or_404(BotUser, user_id=user_id)
+    orders = Order.objects.filter(user_id=user_id)
+    paid_qs = orders.filter(status="paid")
+    paid_sum = paid_qs.aggregate(s=Sum("amount"))["s"] or 0
+    live = None
+    if user.marzban_username:
+        data = client_for().get_user(user.marzban_username) or {}
+        used = int(data.get("used_traffic") or 0)
+        limit = int(data.get("data_limit") or 0)
+        expire = data.get("expire")
+        live = {
+            "status": data.get("status") or "—",
+            "online": bool(data.get("online_at")),
+            "used_gb": round(used / (1024 ** 3), 2),
+            "limit_gb": round(limit / (1024 ** 3), 2) if limit else None,
+            "percent": int(used * 100 / limit) if limit else 0,
+            "expire": datetime.fromtimestamp(int(expire)) if expire else None,
+        }
+    ctx = _base_ctx("users")
+    ctx.update(
+        {
+            "bot_user": user,
+            "orders": orders[:50],
+            "stats": {
+                "orders": orders.count(),
+                "paid": paid_qs.count(),
+                "spent": int(paid_sum),
+            },
+            "live": live,
+            "notes": UserNote.objects.filter(user_id=user_id)[:20],
+            "tags": list(UserTag.objects.filter(user_id=user_id).values_list("tag", flat=True)),
+            "plans": Plan.objects.filter(is_active=True),
+        }
+    )
+    return render(request, "panel/user_detail.html", ctx)
+
+
+@staff_required
+@require_POST
+def user_ban(request, user_id: int):
+    user = get_object_or_404(BotUser, user_id=user_id)
+    user.is_banned = True
+    user.save(update_fields=["is_banned"])
+    log_action(request.user.get_username(), "ban", str(user_id))
+    _telegram_send(
+        user_id,
+        "⛔ حساب شما در ربات Falcon VPN مسدود شد. برای پیگیری با پشتیبانی تماس بگیرید.",
+    )
+    messages.success(request, f"کاربر {user_id} مسدود شد.")
+    next_url = request.POST.get("next") or ""
+    if next_url.startswith("/"):
+        return redirect(next_url)
+    return redirect("panel:user_detail", user_id=user_id)
+
+
+@staff_required
+@require_POST
+def user_unban(request, user_id: int):
+    user = get_object_or_404(BotUser, user_id=user_id)
+    user.is_banned = False
+    user.save(update_fields=["is_banned"])
+    log_action(request.user.get_username(), "unban", str(user_id))
+    _telegram_send(user_id, "✅ مسدودی حساب شما در Falcon VPN رفع شد.")
+    messages.success(request, f"مسدودی کاربر {user_id} رفع شد.")
+
+    next_url = request.POST.get("next") or ""
+    if next_url.startswith("/"):
+        return redirect(next_url)
+    return redirect("panel:user_detail", user_id=user_id)
+
+
+@staff_required
+def orders_list(request):
+    q = (request.GET.get("q") or "").strip()
+    status = (request.GET.get("status") or "").strip()
+    tab = (request.GET.get("tab") or "all").strip()
+    has_receipt = (request.GET.get("receipt") or "").strip()
+
+    qs = Order.objects.all()
+
+    if tab == "paid":
+        qs = qs.filter(status="paid")
+    elif tab == "unpaid":
+        qs = qs.filter(status__in=["pending", "awaiting_review"])
+    elif tab == "review":
+        qs = qs.filter(status="awaiting_review")
+    elif tab == "rejected":
+        qs = qs.filter(status="failed")
+    elif tab == "cancelled":
+        qs = qs.filter(status="cancelled")
+    elif tab == "failed":
+        qs = qs.filter(status__in=["failed", "cancelled"])
+    elif status:
+        qs = qs.filter(status=status)
+
+    if q:
+        filters = Q(plan_name__icontains=q)
+        if q.isdigit():
+            filters = filters | Q(id=int(q)) | Q(user_id=int(q))
+        qs = qs.filter(filters)
+
+    if has_receipt == "1":
+        qs = qs.exclude(receipt_file__isnull=True).exclude(receipt_file="")
+    elif has_receipt == "0":
+        qs = qs.filter(Q(receipt_file__isnull=True) | Q(receipt_file=""))
+
+    counts = {
+        "all": Order.objects.count(),
+        "paid": Order.objects.filter(status="paid").count(),
+        "unpaid": Order.objects.filter(
+            status__in=["pending", "awaiting_review"]
+        ).count(),
+        "review": Order.objects.filter(status="awaiting_review").count(),
+        "rejected": Order.objects.filter(status="failed").count(),
+        "cancelled": Order.objects.filter(status="cancelled").count(),
+        "failed": Order.objects.filter(
+            status__in=["failed", "cancelled"]
+        ).count(),
+    }
+
+    page_obj = Paginator(qs, 20).get_page(request.GET.get("page"))
+    # object_list ممکن است queryset باشد؛ باید list ثابت شود تا display_pay_method نپرد
+    orders = list(page_obj.object_list)
+    _attach_order_pay_methods(orders)
+    skipped = set(
+        AccountingSkip.objects.filter(order_id__in=[order.id for order in orders]).values_list(
+            "order_id", flat=True
+        )
+    )
+    for order in orders:
+        order.skip_accounting = order.id in skipped
+    page_obj.object_list = orders
+    ctx = _base_ctx("orders")
+    ctx.update(
+        {
+            "page_obj": page_obj,
+            "q": q,
+            "status": status,
+            "tab": tab,
+            "has_receipt": has_receipt,
+            "status_choices": Order.STATUS_CHOICES,
+            "counts": counts,
+            "list_stats": {
+                "total": counts["all"],
+                "paid": counts["paid"],
+                "pending": counts["unpaid"],
+                "review": counts["review"],
+                "filtered": qs.count(),
+                "revenue": int(
+                    Order.objects.filter(status="paid").aggregate(s=Sum("amount"))["s"] or 0
+                ),
+            },
+        }
+    )
+    return render(request, "panel/orders.html", ctx)
+
+
+def _excel_xml_escape(value) -> str:
+    text = "" if value is None else str(value)
+    return (
+        text.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
+
+
+@staff_required
+def orders_export(request):
+    """خروجی اکسل فارسی سفارش‌ها (شمسی، جزئیات کامل)."""
+    tab = (request.GET.get("tab") or "all").strip()
+    qs = Order.objects.all().order_by("-created_at")
+    if tab == "paid":
+        qs = qs.filter(status="paid")
+    elif tab == "unpaid":
+        qs = qs.filter(status__in=["pending", "awaiting_review"])
+    elif tab == "review":
+        qs = qs.filter(status="awaiting_review")
+    elif tab == "failed":
+        qs = qs.filter(status__in=["failed", "cancelled"])
+
+    orders = list(qs[:5000])
+    _attach_order_pay_methods(orders)
+    user_ids = {o.user_id for o in orders}
+    users = {
+        u.user_id: u
+        for u in BotUser.objects.filter(user_id__in=user_ids)
+    }
+    plan_ids = {o.plan_name for o in orders if o.plan_name}
+    plans = {p.id: p for p in Plan.objects.filter(id__in=plan_ids)}
+    order_ids = [o.id for o in orders]
+    pay_refs: dict[int, str] = {}
+    if order_ids:
+        for payment in Payment.objects.filter(order_id__in=order_ids).order_by("id"):
+            if payment.reference_id and payment.order_id not in pay_refs:
+                pay_refs[payment.order_id] = payment.reference_id
+    skips = set(
+        AccountingSkip.objects.filter(order_id__in=order_ids).values_list("order_id", flat=True)
+    ) if order_ids else set()
+
+    headers = [
+        "ردیف",
+        "شماره سفارش",
+        "آیدی تلگرام",
+        "نام کاربر",
+        "یوزرنیم تلگرام",
+        "پلن",
+        "شناسه پلن",
+        "مبلغ (تومان)",
+        "روش پرداخت",
+        "وضعیت",
+        "نام کانفیگ",
+        "تمدید کانفیگ",
+        "کد دعوت سفارش",
+        "کد پیگیری پرداخت",
+        "رسید",
+        "یادداشت رسید",
+        "یادداشت ادمین",
+        "خارج از حسابداری",
+        "بازگشت وجه",
+        "تاریخ ثبت (شمسی)",
+        "ساعت ثبت",
+        "تاریخ بررسی (شمسی)",
+    ]
+
+    rows_xml = [
+        "<Row>"
+        + "".join(f'<Cell><Data ss:Type="String">{_excel_xml_escape(h)}</Data></Cell>' for h in headers)
+        + "</Row>"
+    ]
+    for idx, order in enumerate(orders, start=1):
+        user = users.get(order.user_id)
+        plan = plans.get(order.plan_name)
+        plan_title = (plan.name if plan else None) or order.plan_name or ""
+        method = getattr(order, "display_pay_method", None) or order.payment_method or ""
+        created = order.created_at
+        reviewed = order.reviewed_at
+        _fa = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
+        created_date = (format_jalali(created, "date") if created else "").translate(_fa)
+        if created_date == "—":
+            created_date = ""
+        created_time = ""
+        if created:
+            local = timezone.localtime(created) if timezone.is_aware(created) else created
+            created_time = f"{local.hour:02d}:{local.minute:02d}"
+        reviewed_date = (format_jalali(reviewed, "datetime") if reviewed else "").translate(_fa)
+        if reviewed_date == "—":
+            reviewed_date = ""
+        values = [
+            idx,
+            order.id,
+            order.user_id,
+            (user.first_name if user else "") or "",
+            (user.username if user else "") or "",
+            plan_title,
+            order.plan_name or "",
+            int(order.amount or 0),
+            payment_method_label(method),
+            status_label(order.status or ""),
+            order.config_name or "",
+            order.renew_username or "",
+            order.referral_user_id or "",
+            pay_refs.get(order.id, ""),
+            "دارد" if order.receipt_file else "ندارد",
+            (order.receipt_note or "")[:200],
+            (order.admin_note or "")[:200],
+            "بله" if order.id in skips else "خیر",
+            "بله" if order.refunded else "خیر",
+            created_date,
+            created_time,
+            reviewed_date,
+        ]
+        cells = []
+        for value in values:
+            if isinstance(value, int):
+                cells.append(f'<Cell><Data ss:Type="Number">{value}</Data></Cell>')
+            else:
+                cells.append(
+                    f'<Cell><Data ss:Type="String">{_excel_xml_escape(value)}</Data></Cell>'
+                )
+        rows_xml.append("<Row>" + "".join(cells) + "</Row>")
+
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<?mso-application progid="Excel.Sheet"?>\n'
+        '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" '
+        'xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n'
+        "<Styles>"
+        '<Style ss:ID="Header"><Font ss:Bold="1"/></Style>'
+        "</Styles>\n"
+        '<Worksheet ss:Name="سفارش‌ها">\n'
+        "<Table>\n"
+        + "\n".join(rows_xml)
+        + "\n</Table>\n</Worksheet>\n</Workbook>\n"
+    )
+    resp = HttpResponse(
+        xml.encode("utf-8"),
+        content_type="application/vnd.ms-excel; charset=utf-8",
+    )
+    resp["Content-Disposition"] = f'attachment; filename="orders_{tab}.xls"'
+    return resp
+
+
+@staff_required
+def order_detail(request, order_id: int):
+    order = get_object_or_404(Order, id=order_id)
+    bot_user = BotUser.objects.filter(user_id=order.user_id).first()
+    payments = list(Payment.objects.filter(order_id=order_id))
+    _attach_order_pay_methods([order])
+    invoice = Invoice.objects.filter(order_id=order_id).first()
+    if order.status == "paid" and invoice is None:
+        invoice = issue_invoice(order.id)
+    ctx = _base_ctx("orders")
+    ctx.update(
+        {
+            "order": order,
+            "bot_user": bot_user,
+            "payments": payments,
+            "invoice": invoice,
+            "refunds": Refund.objects.filter(order_id=order_id),
+            "skip_accounting": AccountingSkip.objects.filter(order_id=order_id).exists(),
+        }
+    )
+    return render(request, "panel/order_detail.html", ctx)
+
+
+@manager_required
+@require_POST
+def order_accounting_toggle(request, order_id: int):
+    """سفارش را از درآمد حسابداری خارج یا دوباره وارد می‌کند. VPN و وضعیت سفارش عوض نمی‌شود."""
+    order = get_object_or_404(Order, id=order_id)
+    row = AccountingSkip.objects.filter(order_id=order.id).first()
+    if row:
+        row.delete()
+        log_action(request.user.get_username(), "order_include_accounting", str(order.id), request=request)
+        messages.success(request, f"سفارش #{order.id} دوباره وارد حسابداری شد.")
+    else:
+        AccountingSkip.objects.create(order_id=order.id, created_by=request.user.get_username())
+        log_action(request.user.get_username(), "order_skip_accounting", str(order.id), request=request)
+        messages.success(request, f"سفارش #{order.id} از حسابداری خارج شد.")
+    next_url = request.POST.get("next") or ""
+    if next_url.startswith("/"):
+        return redirect(next_url)
+    return redirect("panel:order_detail", order_id=order.id)
+
+
+@staff_required
+@require_POST
+def order_mark_paid(request, order_id: int):
+    order = get_object_or_404(Order, id=order_id)
+    note = (request.POST.get("admin_note") or "").strip()
+    if note:
+        order.admin_note = note
+
+    plan = Plan.get_dict(order.plan_name)
+    activate = request.POST.get("activate", "1") != "0"
+    direct_link = None
+    marzban_username = None
+
+    if activate and plan:
+        bot_user = BotUser.objects.filter(user_id=order.user_id).first()
+        server = VpnServer.objects.filter(id=order.server_id).first() if order.server_id else None
+        mz = client_for(server)
+        if not mz.configured:
+            messages.error(request, "تنظیمات Marzban در .env پنل کامل نیست.")
+            return redirect("panel:order_detail", order_id=order_id)
+
+        # برای هر سفارش، یک یوزر جدید در Marzban ساخته می‌شود
+        marzban_username = None
+        result = None
+        for _ in range(5):
+            marzban_username = generate_marzban_username(order.user_id)
+            result = mz.create_user(
+                marzban_username, plan["data_limit_gb"], plan["days"]
+            )
+            if result and mz.get_user(marzban_username):
+                break
+        if not result:
+            messages.error(
+                request,
+                "ساخت کاربر جدید در Marzban ناموفق بود. سفارش تایید نشد.",
+            )
+            return redirect("panel:order_detail", order_id=order_id)
+
+        if bot_user:
+            bot_user.marzban_username = marzban_username
+            bot_user.save(update_fields=["marzban_username"])
+
+        direct_link = pick_direct_link(result)
+        if not direct_link:
+            direct_link = pick_direct_link({"links": mz.get_links(marzban_username)})
+
+    order.status = "paid"
+    order.reviewed_at = timezone.now()
+    pay_types = list(
+        Payment.objects.filter(order_id=order_id).values_list("payment_type", flat=True)
+    )
+    method = resolve_order_pay_method(
+        order.payment_method,
+        payment_types=list(pay_types),
+        has_receipt=bool(order.receipt_file),
+    )
+    if method and method != "pending":
+        order.payment_method = method
+    order.save()
+    Payment.objects.filter(order_id=order_id).update(status="paid")
+
+    reward = apply_referral_reward(order.id)
+    if reward:
+        _telegram_send(
+            int(reward["referrer_id"]),
+            f"🎁 <b>پاداش دعوت واریز شد</b>\n\n"
+            f"یک نفر با کد دعوت شما خرید کرد.\n"
+            f"سهم شما: <b>{reward['percent']}٪</b> = "
+            f"<b>{reward['amount']:,} تومان</b>\n"
+            f"این مبلغ به کیف پولتان اضافه شد و فقط برای خرید VPN "
+            f"داخل ربات قابل استفاده است (قابل برداشت نیست).",
+        )
+
+    invoice = issue_invoice(order.id)
+    log_action(request.user.get_username(), "approve", str(order.id), marzban_username or "")
+    if plan and direct_link:
+        _telegram_send(
+            order.user_id,
+            link_message(
+                plan["name"],
+                plan["data_limit_gb"],
+                plan["days"],
+                marzban_username or "",
+                direct_link,
+                invoice.number,
+            ),
+        )
+    elif plan and activate:
+        _telegram_send(
+            order.user_id,
+            f"✅ <b>اشتراک شما فعال شد!</b>\n\n"
+            f"📦 پلن: <b>{html.escape(plan['name'])}</b>\n"
+            f"👤 یوزرنیم پنل: <code>{html.escape(marzban_username or '')}</code>\n\n"
+            f"⚠️ لینک اتصال از سرور دریافت نشد.\n"
+            f"لطفاً با پشتیبانی تماس بگیرید تا لینک اختصاصی برایتان ارسال شود.",
+        )
+    else:
+        _telegram_send(
+            order.user_id,
+            f"✅ سفارش <b>#{order.id}</b> ({order.plan_display}) تایید شد.\n"
+            f"مبلغ: {order.amount:,} تومان",
+        )
+
+    messages.success(
+        request,
+        f"سفارش #{order_id} تایید شد"
+        + (f" و اکانت {marzban_username} فعال شد." if marzban_username else "."),
+    )
+    next_url = request.POST.get("next") or ""
+    if next_url.startswith("/"):
+        return redirect(next_url)
+    return redirect("panel:order_detail", order_id=order_id)
+
+
+@staff_required
+@require_POST
+def order_reject(request, order_id: int):
+    order = get_object_or_404(Order, id=order_id)
+    order.status = "failed"
+    order.reviewed_at = timezone.now()
+    note = (request.POST.get("admin_note") or "").strip()
+    if note:
+        order.admin_note = note
+    order.save()
+    Payment.objects.filter(order_id=order_id).update(status="failed")
+    reason = note or "رسید نامعتبر / اطلاعات ناقص"
+    _telegram_send(
+        order.user_id,
+        f"❌ سفارش <b>#{order.id}</b> رد شد.\n"
+        f"دلیل: {reason}\n"
+        f"در صورت نیاز دوباره خرید کنید یا با پشتیبانی در تماس باشید.",
+    )
+    log_action(request.user.get_username(), "reject", str(order_id), reason)
+    messages.warning(request, f"سفارش #{order_id} رد شد و به کاربر اطلاع داده شد.")
+    next_url = request.POST.get("next") or ""
+    if next_url.startswith("/"):
+        return redirect(next_url)
+    return redirect("panel:order_detail", order_id=order_id)
+
+
+@staff_required
+@require_POST
+def order_save_note(request, order_id: int):
+    order = get_object_or_404(Order, id=order_id)
+    order.admin_note = (request.POST.get("admin_note") or "").strip()
+    order.save(update_fields=["admin_note"])
+    messages.success(request, "یادداشت ذخیره شد.")
+    return redirect("panel:order_detail", order_id=order_id)
+
+
+@staff_required
+@require_POST
+def order_clear_receipt(request, order_id: int):
+    order = get_object_or_404(Order, id=order_id)
+    filename = order.receipt_file
+    order.receipt_file = None
+    order.receipt_note = None
+    order.save(update_fields=["receipt_file", "receipt_note"])
+    if filename:
+        path = Path(settings.MEDIA_ROOT) / "receipts" / filename
+        if path.is_file():
+            try:
+                path.unlink()
+            except OSError:
+                pass
+    messages.success(request, "رسید پاک شد.")
+    return redirect("panel:order_detail", order_id=order_id)
+
+
+_DELETABLE_ORDER_STATUSES = frozenset({"pending", "awaiting_review", "cancelled", "failed"})
+
+
+def _expire_order_vpn(order: Order) -> str:
+    """کانفیگ مرتبط با سفارش را در Marzban خاموش/منقضی می‌کند."""
+    bot_user = BotUser.objects.filter(user_id=order.user_id).first()
+    username = (bot_user.marzban_username if bot_user else "") or ""
+    if not username:
+        return ""
+    try:
+        client = client_for()
+        client.update_user(username, expire=int(datetime.now().timestamp()) - 60, status="disabled")
+        return username
+    except Exception:
+        try:
+            client_for().set_status(username, "disabled")
+        except Exception:
+            pass
+        return username
+
+
+@staff_required
+@require_POST
+def order_cancel(request, order_id: int):
+    """لغو سفارش و منقضی کردن کانفیگ VPN کاربر."""
+    order = get_object_or_404(Order, id=order_id)
+    if order.status == "cancelled":
+        messages.info(request, "این سفارش قبلاً لغو شده است.")
+        return redirect("panel:order_detail", order_id=order_id)
+
+    vpn_user = ""
+    if order.status == "paid":
+        vpn_user = _expire_order_vpn(order)
+
+    order.status = "cancelled"
+    order.reviewed_at = timezone.now()
+    note = (request.POST.get("admin_note") or "").strip()
+    if note:
+        order.admin_note = note
+    elif not order.admin_note:
+        order.admin_note = "لغو توسط ادمین"
+    order.save()
+    Payment.objects.filter(order_id=order_id).update(status="failed")
+
+    detail = f"vpn={vpn_user}" if vpn_user else "no-vpn"
+    log_action(request.user.get_username(), "order_cancel", str(order_id), detail)
+    vpn_line = "اشتراک VPN شما هم غیرفعال شد.\n" if vpn_user else ""
+    _telegram_send(
+        order.user_id,
+        f"⛔️ سفارش <b>#{order.id}</b> لغو شد.\n{vpn_line}"
+        "در صورت نیاز با پشتیبانی در تماس باشید.",
+    )
+    msg = f"سفارش #{order_id} لغو شد"
+    if vpn_user:
+        msg += f" و کانفیگ {vpn_user} منقضی شد."
+    else:
+        msg += "."
+    messages.success(request, msg)
+    next_url = request.POST.get("next") or ""
+    if next_url.startswith("/"):
+        return redirect(next_url)
+    return redirect("panel:order_detail", order_id=order_id)
+
+
+@staff_required
+@require_POST
+def order_delete(request, order_id: int):
+    """حذف سفارش. برای سفارش پرداخت‌شده ابتدا کانفیگ منقضی می‌شود."""
+    from django.db import connection
+
+    order = get_object_or_404(Order, id=order_id)
+    vpn_user = ""
+    if order.status == "paid":
+        vpn_user = _expire_order_vpn(order)
+    elif order.status not in _DELETABLE_ORDER_STATUSES:
+        messages.error(request, "این سفارش قابل حذف نیست.")
+        return redirect("panel:order_detail", order_id=order_id)
+
+    filename = order.receipt_file
+    status_before = order.status
+    Payment.objects.filter(order_id=order_id).delete()
+    Invoice.objects.filter(order_id=order_id).delete()
+    Refund.objects.filter(order_id=order_id).delete()
+    with connection.cursor() as cur:
+        try:
+            cur.execute("DELETE FROM referral_rewards WHERE order_id = ?", [order_id])
+        except Exception:
+            pass
+    order.delete()
+
+    if filename:
+        path = Path(settings.MEDIA_ROOT) / "receipts" / filename
+        if path.is_file():
+            try:
+                path.unlink()
+            except OSError:
+                pass
+
+    log_action(
+        request.user.get_username(),
+        "order_delete",
+        str(order_id),
+        f"{status_before}" + (f" vpn={vpn_user}" if vpn_user else ""),
+    )
+    messages.success(
+        request,
+        f"سفارش #{order_id} حذف شد"
+        + (f" و کانفیگ {vpn_user} منقضی شد." if vpn_user else "."),
+    )
+    return redirect("panel:orders")
+
+
+@staff_required
+def receipts_list(request):
+    qs = (
+        Order.objects.filter(status="awaiting_review")
+        .exclude(receipt_file__isnull=True)
+        .exclude(receipt_file="")
+    )
+    page_obj = Paginator(qs, 12).get_page(request.GET.get("page"))
+    ctx = _base_ctx("receipts")
+    ctx["page_obj"] = page_obj
+    return render(request, "panel/receipts.html", ctx)
+
+
+@staff_required
+def payments_list(request):
+    ptype = (request.GET.get("type") or "").strip()
+    pstatus = (request.GET.get("status") or "").strip()
+    qs = Payment.objects.all()
+    if ptype:
+        qs = qs.filter(payment_type=ptype)
+    if pstatus:
+        qs = qs.filter(status=pstatus)
+
+    counts = {
+        "all": Payment.objects.count(),
+        "pending": Payment.objects.filter(status="pending").count(),
+        "paid": Payment.objects.filter(status="paid").count(),
+        "failed": Payment.objects.filter(status="failed").count(),
+    }
+    q = (request.GET.get("q") or "").strip()
+    if q:
+        if q.isdigit():
+            qs = qs.filter(Q(order_id=int(q)) | Q(id=int(q)) | Q(reference_id__icontains=q))
+        else:
+            qs = qs.filter(reference_id__icontains=q)
+
+    page_obj = Paginator(qs, 20).get_page(request.GET.get("page"))
+    order_ids = [p.order_id for p in page_obj]
+    orders = {o.id: o for o in Order.objects.filter(id__in=order_ids)}
+    rows = []
+    for payment in page_obj:
+        order = orders.get(payment.order_id)
+        rows.append(
+            {
+                "payment": payment,
+                "order": order,
+                "amount": order.amount if order else None,
+                "user_id": order.user_id if order else None,
+                "receipt_file": order.receipt_file if order else None,
+            }
+        )
+    ctx = _base_ctx("payments")
+    ctx.update(
+        {
+            "page_obj": page_obj,
+            "rows": rows,
+            "ptype": ptype,
+            "pstatus": pstatus,
+            "q": q,
+            "counts": counts,
+        }
+    )
+    return render(request, "panel/payments.html", ctx)
+
+
+@manager_required
+def broadcast(request):
+    ctx = _base_ctx("broadcast")
+    audience = (request.POST.get("audience") if request.method == "POST" else "all") or "all"
+
+    def audience_qs(aud: str):
+        qs = BotUser.objects.filter(is_banned=False)
+        if aud == "active":
+            qs = qs.filter(marzban_username__isnull=False).exclude(marzban_username="")
+        elif aud == "inactive":
+            qs = qs.filter(Q(marzban_username__isnull=True) | Q(marzban_username=""))
+        return qs
+
+    if request.method == "POST":
+        text = (request.POST.get("message") or "").strip()
+        if not text:
+            messages.error(request, "متن پیام خالی است.")
+            ctx["audience_count"] = audience_qs(audience).count()
+            ctx["audience"] = audience
+            return render(request, "panel/broadcast.html", ctx)
+
+        if not settings.BOT_TOKEN:
+            messages.error(request, "BOT_TOKEN در .env پنل تنظیم نشده است.")
+            ctx["audience_count"] = audience_qs(audience).count()
+            ctx["audience"] = audience
+            return render(request, "panel/broadcast.html", ctx)
+
+        user_ids = list(audience_qs(audience).values_list("user_id", flat=True))
+        sent, failed = 0, 0
+        for uid in user_ids:
+            if _telegram_send(int(uid), text):
+                sent += 1
+            else:
+                failed += 1
+
+        log_action(request.user.get_username(), "broadcast", audience, text[:200])
+        messages.success(request, f"ارسال شد: {sent} موفق · {failed} ناموفق")
+        return redirect("panel:broadcast")
+
+    ctx["audience_count"] = audience_qs("all").count()
+    ctx["audience"] = "all"
+    ctx["counts"] = {
+        "all": audience_qs("all").count(),
+        "active": audience_qs("active").count(),
+        "inactive": audience_qs("inactive").count(),
+    }
+    return render(request, "panel/broadcast.html", ctx)
+
+
+def _parse_plan_form(post) -> dict:
+    return {
+        "plan_id": (post.get("plan_id") or "").strip().lower(),
+        "name": (post.get("name") or "").strip(),
+        "data_limit_gb": int(post.get("data_limit_gb") or 0),
+        "days": int(post.get("days") or 30),
+        "price": int(post.get("price") or 0),
+        "emoji": (post.get("emoji") or "⚡").strip() or "⚡",
+        "sort_order": int(post.get("sort_order") or 0),
+        "is_active": post.get("is_active") == "1",
+    }
+
+
+@manager_required
+def bot_settings(request):
+    seed_default_settings()
+    tab = (request.GET.get("tab") or "general").strip()
+    if tab == "plans":
+        return redirect("panel:plans")
+    if tab == "payment":
+        return redirect(f"{reverse('panel:bot_settings')}?tab=online")
+    cfg = BotSetting.get_many(SETTING_KEYS, DEFAULT_SETTINGS)
+    if not (cfg.get("wp_sync_secret") or "").strip():
+        import secrets
+
+        cfg["wp_sync_secret"] = secrets.token_urlsafe(32)
+        BotSetting.put("wp_sync_secret", cfg["wp_sync_secret"])
+    ctx = _base_ctx("settings")
+    ctx["cfg"] = cfg
+    ctx["tab"] = tab
+    if tab == "cards":
+        migrate_legacy_single_card()
+        ctx["cards"] = list(PaymentCard.objects.all())
+        ctx["active_cards"] = sum(1 for c in ctx["cards"] if c.is_active)
+        edit_id = request.GET.get("edit")
+        ctx["edit_card"] = None
+        if edit_id:
+            try:
+                ctx["edit_card"] = PaymentCard.objects.filter(id=int(edit_id)).first()
+            except (TypeError, ValueError):
+                ctx["edit_card"] = None
+    return render(request, "panel/bot_settings.html", ctx)
+
+
+@manager_required
+def plans_list(request):
+    seed_default_plans()
+    plans = list(Plan.objects.all())
+    active = sum(1 for plan in plans if plan.is_active)
+    ctx = _base_ctx("plans")
+    ctx["plans"] = plans
+    ctx["list_stats"] = {
+        "total": len(plans),
+        "active": active,
+        "inactive": len(plans) - active,
+    }
+    return render(request, "panel/plans.html", ctx)
+
+
+@manager_required
+@require_POST
+def bot_settings_save(request):
+    seed_default_settings()
+    section = (request.POST.get("section") or "general").strip()
+
+    def flag(name: str) -> str:
+        return "1" if request.POST.get(name) == "1" else "0"
+
+    data: dict[str, str] = {}
+
+    if section == "general":
+        percent_raw = (request.POST.get("referral_percent") or "0").strip()
+        try:
+            percent_val = max(0, min(100, int(percent_raw)))
+        except ValueError:
+            percent_val = 0
+        data = {
+            "shop_enabled": flag("shop_enabled"),
+            "maintenance_mode": flag("maintenance_mode"),
+            "maintenance_message": (request.POST.get("maintenance_message") or "").strip(),
+            "welcome_message": (request.POST.get("welcome_message") or "").strip(),
+            "help_message": (request.POST.get("help_message") or "").strip(),
+            "referral_enabled": flag("referral_enabled"),
+            "referral_percent": str(percent_val),
+        }
+    elif section == "online":
+        data = {
+            "online_payment_enabled": flag("online_payment_enabled"),
+            "zarinpal_merchant": (request.POST.get("zarinpal_merchant") or "").strip(),
+            "wp_site_url": (request.POST.get("wp_site_url") or "").strip().rstrip("/"),
+            "wp_sync_secret": (request.POST.get("wp_sync_secret") or "").strip()
+            or BotSetting.get("wp_sync_secret", ""),
+        }
+        if data["online_payment_enabled"] == "0" and BotSetting.get("card_payment_enabled", "1") == "0":
+            messages.error(request, "حداقل یکی از روش‌های آنلاین یا کارت‌به‌کارت باید فعال باشد.")
+            return redirect(f"{reverse('panel:bot_settings')}?tab=online")
+        site = data["wp_site_url"].lower()
+        if data["online_payment_enabled"] == "1":
+            if not site.startswith("http://") and not site.startswith("https://"):
+                messages.error(
+                    request,
+                    "برای پرداخت آنلاین، آدرس عمومی فروشگاه وردپرس را وارد کنید.",
+                )
+                return redirect(f"{reverse('panel:bot_settings')}?tab=online")
+            if any(
+                bad in site
+                for bad in (
+                    "://localhost",
+                    "://127.0.0.1",
+                    "://0.0.0.0",
+                    "://192.168.",
+                    "://10.",
+                )
+            ):
+                messages.error(
+                    request,
+                    "آدرس localhost یا آی‌پی داخلی قابل استفاده در تلگرام نیست. دامنه عمومی وردپرس را بگذارید.",
+                )
+                return redirect(f"{reverse('panel:bot_settings')}?tab=online")
+    elif section == "cards":
+        data = {
+            "card_payment_enabled": flag("card_payment_enabled"),
+        }
+        if data["card_payment_enabled"] == "0" and BotSetting.get("online_payment_enabled", "1") == "0":
+            messages.error(request, "حداقل یکی از روش‌های آنلاین یا کارت‌به‌کارت باید فعال باشد.")
+            return redirect(f"{reverse('panel:bot_settings')}?tab=cards")
+        if data["card_payment_enabled"] == "1":
+            migrate_legacy_single_card()
+            if not PaymentCard.objects.filter(is_active=True).exists():
+                messages.error(
+                    request,
+                    "برای فعال بودن کارت‌به‌کارت حداقل یک کارت فعال لازم است.",
+                )
+                return redirect(f"{reverse('panel:bot_settings')}?tab=cards")
+    elif section == "support":
+        data = {
+            "support_username": (request.POST.get("support_username") or "").strip(),
+            "support_email": (request.POST.get("support_email") or "").strip(),
+            "support_text": (request.POST.get("support_text") or "").strip(),
+        }
+    else:
+        messages.error(request, "بخش نامعتبر است.")
+        return redirect("panel:bot_settings")
+
+    BotSetting.put_many(data)
+    log_action(request.user.get_username(), "settings", section)
+    messages.success(request, "تنظیمات ذخیره شد و بلافاصله در ربات اعمال می‌شود.")
+    return redirect(f"{reverse('panel:bot_settings')}?tab={section}")
+
+
+@manager_required
+def plan_create(request):
+    seed_default_plans()
+    ctx = _base_ctx("plans")
+    ctx["form"] = {
+        "plan_id": "",
+        "name": "",
+        "data_limit_gb": 10,
+        "days": 30,
+        "price": 0,
+        "emoji": "⚡",
+        "sort_order": Plan.objects.count() + 1,
+        "is_active": True,
+    }
+    ctx["is_edit"] = False
+
+    if request.method == "POST":
+        data = _parse_plan_form(request.POST)
+        ctx["form"] = data
+        errors = []
+        if not data["plan_id"] or not data["plan_id"].replace("_", "").isalnum():
+            errors.append("شناسه پلن فقط حروف انگلیسی کوچک، عدد و _ باشد (مثلاً plan_10g).")
+        if Plan.objects.filter(id=data["plan_id"]).exists():
+            errors.append("این شناسه قبلاً ثبت شده است.")
+        if not data["name"]:
+            errors.append("نام پلن الزامی است.")
+        if data["data_limit_gb"] <= 0:
+            errors.append("حجم باید بزرگ‌تر از صفر باشد.")
+        if data["days"] <= 0:
+            errors.append("مدت باید بزرگ‌تر از صفر باشد.")
+        if data["price"] <= 0:
+            errors.append("قیمت باید بزرگ‌تر از صفر باشد.")
+
+        if errors:
+            for err in errors:
+                messages.error(request, err)
+            return render(request, "panel/plan_form.html", ctx)
+
+        Plan.objects.create(
+            id=data["plan_id"],
+            name=data["name"],
+            data_limit_gb=data["data_limit_gb"],
+            days=data["days"],
+            price=data["price"],
+            emoji=data["emoji"],
+            sort_order=data["sort_order"],
+            is_active=data["is_active"],
+        )
+        messages.success(request, f"پلن «{data['name']}» اضافه شد.")
+        from .wordpress_sync import push_plans_after_change
+
+        push_plans_after_change(request)
+        return redirect("panel:plans")
+
+    return render(request, "panel/plan_form.html", ctx)
+
+
+@manager_required
+def plan_edit(request, plan_id: str):
+    plan = get_object_or_404(Plan, id=plan_id)
+    ctx = _base_ctx("plans")
+    ctx["is_edit"] = True
+    ctx["plan"] = plan
+    ctx["form"] = {
+        "plan_id": plan.id,
+        "name": plan.name,
+        "data_limit_gb": plan.data_limit_gb,
+        "days": plan.days,
+        "price": plan.price,
+        "emoji": plan.emoji,
+        "sort_order": plan.sort_order,
+        "is_active": plan.is_active,
+    }
+
+    if request.method == "POST":
+        data = _parse_plan_form(request.POST)
+        ctx["form"] = {**data, "plan_id": plan.id}
+        errors = []
+        if not data["name"]:
+            errors.append("نام پلن الزامی است.")
+        if data["data_limit_gb"] <= 0:
+            errors.append("حجم باید بزرگ‌تر از صفر باشد.")
+        if data["days"] <= 0:
+            errors.append("مدت باید بزرگ‌تر از صفر باشد.")
+        if data["price"] <= 0:
+            errors.append("قیمت باید بزرگ‌تر از صفر باشد.")
+
+        if errors:
+            for err in errors:
+                messages.error(request, err)
+            return render(request, "panel/plan_form.html", ctx)
+
+        plan.name = data["name"]
+        plan.data_limit_gb = data["data_limit_gb"]
+        plan.days = data["days"]
+        plan.price = data["price"]
+        plan.emoji = data["emoji"]
+        plan.sort_order = data["sort_order"]
+        plan.is_active = data["is_active"]
+        plan.save()
+        messages.success(request, "پلن به‌روزرسانی شد.")
+        from .wordpress_sync import push_plans_after_change
+
+        push_plans_after_change(request)
+        return redirect("panel:plans")
+
+    return render(request, "panel/plan_form.html", ctx)
+
+
+@manager_required
+@require_POST
+def plan_toggle(request, plan_id: str):
+    plan = get_object_or_404(Plan, id=plan_id)
+    plan.is_active = not plan.is_active
+    plan.save(update_fields=["is_active"])
+    state = "فعال" if plan.is_active else "غیرفعال"
+    messages.success(request, f"پلن «{plan.name}» {state} شد.")
+    from .wordpress_sync import push_plans_after_change
+
+    push_plans_after_change(request)
+    return redirect("panel:plans")
+
+
+@manager_required
+@require_POST
+def plan_delete(request, plan_id: str):
+    plan = get_object_or_404(Plan, id=plan_id)
+    if Order.objects.filter(plan_name=plan_id).exists():
+        messages.error(
+            request,
+            f"پلن «{plan.name}» در سفارش‌ها استفاده شده و قابل حذف نیست. می‌توانید آن را غیرفعال کنید.",
+        )
+        return redirect("panel:plans")
+    name = plan.name
+    plan.delete()
+    messages.success(request, f"پلن «{name}» حذف شد.")
+    from .wordpress_sync import push_plans_after_change
+
+    push_plans_after_change(request)
+    return redirect("panel:plans")
+
+
+def _sync_legacy_card_setting() -> None:
+    active = PaymentCard.objects.filter(is_active=True).order_by("sort_order", "id").first()
+    if active:
+        BotSetting.put("card_number", format_card_number(active.number))
+        BotSetting.put("card_holder", active.holder or "")
+
+
+@manager_required
+@require_POST
+def payment_card_add(request):
+    migrate_legacy_single_card()
+    number = normalize_card_number(request.POST.get("number") or "")
+    holder = (request.POST.get("holder") or "").strip()
+    bank = (request.POST.get("bank") or "").strip()
+    if len(number) < 16:
+        messages.error(request, "شماره کارت باید حداقل ۱۶ رقم باشد.")
+        return redirect(f"{reverse('panel:bot_settings')}?tab=cards")
+    if PaymentCard.objects.filter(number=number).exists():
+        messages.error(request, "این شماره کارت قبلاً ثبت شده است.")
+        return redirect(f"{reverse('panel:bot_settings')}?tab=cards")
+    sort_order = (PaymentCard.objects.count() or 0) + 1
+    PaymentCard.objects.create(
+        number=number,
+        holder=holder,
+        bank=bank,
+        is_active=True,
+        sort_order=sort_order,
+    )
+    _sync_legacy_card_setting()
+    log_action(request.user.get_username(), "settings", "card_add")
+    messages.success(request, "کارت اضافه شد.")
+    return redirect(f"{reverse('panel:bot_settings')}?tab=cards")
+
+
+@manager_required
+@require_POST
+def payment_card_edit(request, card_id: int):
+    migrate_legacy_single_card()
+    card = get_object_or_404(PaymentCard, id=card_id)
+    number = normalize_card_number(request.POST.get("number") or "")
+    holder = (request.POST.get("holder") or "").strip()
+    bank = (request.POST.get("bank") or "").strip()
+    if len(number) < 16:
+        messages.error(request, "شماره کارت باید حداقل ۱۶ رقم باشد.")
+        return redirect(f"{reverse('panel:bot_settings')}?tab=cards&edit={card_id}")
+    clash = PaymentCard.objects.filter(number=number).exclude(id=card.id).first()
+    if clash:
+        messages.error(request, "این شماره کارت قبلاً برای کارت دیگری ثبت شده است.")
+        return redirect(f"{reverse('panel:bot_settings')}?tab=cards&edit={card_id}")
+    card.number = number
+    card.holder = holder
+    card.bank = bank
+    card.save(update_fields=["number", "holder", "bank"])
+    _sync_legacy_card_setting()
+    log_action(request.user.get_username(), "settings", f"card_edit:{card.id}")
+    messages.success(request, "کارت به‌روزرسانی شد.")
+    return redirect(f"{reverse('panel:bot_settings')}?tab=cards")
+
+
+@manager_required
+@require_POST
+def payment_card_toggle(request, card_id: int):
+    migrate_legacy_single_card()
+    card = get_object_or_404(PaymentCard, id=card_id)
+    if card.is_active and PaymentCard.objects.filter(is_active=True).count() <= 1:
+        if BotSetting.get("card_payment_enabled", "1") == "1":
+            messages.error(
+                request,
+                "حداقل یک کارت فعال لازم است. اول کارت‌به‌کارت را خاموش کنید یا کارت دیگری فعال کنید.",
+            )
+            return redirect(f"{reverse('panel:bot_settings')}?tab=cards")
+    card.is_active = not card.is_active
+    card.save(update_fields=["is_active"])
+    state = "فعال" if card.is_active else "غیرفعال"
+    log_action(request.user.get_username(), "settings", f"card_toggle:{card.id}")
+    messages.success(request, f"کارت {state} شد.")
+    return redirect(f"{reverse('panel:bot_settings')}?tab=cards")
+
+
+@manager_required
+@require_POST
+def payment_card_delete(request, card_id: int):
+    migrate_legacy_single_card()
+    card = get_object_or_404(PaymentCard, id=card_id)
+    if card.is_active and PaymentCard.objects.filter(is_active=True).count() <= 1:
+        if BotSetting.get("card_payment_enabled", "1") == "1":
+            messages.error(
+                request,
+                "نمی‌توان آخرین کارت فعال را حذف کرد مگر اینکه کارت‌به‌کارت خاموش باشد.",
+            )
+            return redirect(f"{reverse('panel:bot_settings')}?tab=cards")
+    card.delete()
+    log_action(request.user.get_username(), "settings", f"card_delete:{card_id}")
+    messages.success(request, "کارت حذف شد.")
+    return redirect(f"{reverse('panel:bot_settings')}?tab=cards")
+

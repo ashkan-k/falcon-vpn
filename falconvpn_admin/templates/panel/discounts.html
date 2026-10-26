@@ -1,0 +1,51 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | کد تخفیف{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">کد تخفیف</h1>
+    <p class="page-subtitle">کدهایی که ربات هنگام خرید می‌پذیرد</p>
+  </div>
+</div>
+<div class="card mb-24">
+  <div class="card-header"><span class="card-title">کد جدید</span></div>
+  <div class="card-body">
+    <form method="post" class="form-row">{% csrf_token %}
+      <div class="form-group"><label class="form-label">کد</label><input class="form-input" name="code" required></div>
+      <div class="form-group"><label class="form-label">نوع</label><select class="form-select" name="kind"><option value="percent">درصد</option><option value="fixed">مبلغ ثابت</option></select></div>
+      <div class="form-group"><label class="form-label">مقدار</label><input class="form-input" name="amount" type="number" required></div>
+      <div class="form-group"><label class="form-label">سقف استفاده</label><input class="form-input" name="max_uses" type="number" value="0"></div>
+      <div class="form-group"><label class="form-label">یادداشت</label><input class="form-input" name="note"></div>
+      <div class="form-group" style="align-self:end"><button class="btn btn-primary">ساخت کد</button></div>
+    </form>
+  </div>
+</div>
+<div class="card">
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead><tr><th class="col-row">#</th><th>کد</th><th>نوع</th><th>مقدار</th><th>استفاده</th><th class="col-status">وضعیت</th><th class="col-actions">عملیات</th></tr></thead>
+      <tbody>
+        {% for row in codes %}
+        <tr>
+          <td class="col-row">{{ forloop.counter|fa }}</td>
+          <td><strong>{{ row.code }}</strong></td>
+          <td>{% if row.kind == 'percent' %}درصد{% else %}ثابت{% endif %}</td>
+          <td>{{ row.amount|fa }}</td>
+          <td>{{ row.used_count|fa }} / {% if row.max_uses %}{{ row.max_uses|fa }}{% else %}∞{% endif %}</td>
+          <td class="col-status">{% if row.active %}<span class="badge badge-success">فعال</span>{% else %}<span class="badge badge-muted">خاموش</span>{% endif %}</td>
+          <td class="col-actions">
+            <div class="table-actions">
+              <form method="post" action="{% url 'panel:discount_toggle' row.id %}">{% csrf_token %}
+                <button class="btn-icon-only {% if row.active %}warn{% else %}success{% endif %}" type="submit" title="{% if row.active %}خاموش کردن{% else %}فعال کردن{% endif %}">{% include "panel/includes/action_icons.html" with kind="power" %}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% empty %}<tr><td colspan="7"><div class="empty-state">کدی نیست.</div></td></tr>{% endfor %}
+
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | جزئیات فعالیت{% endblock %}
+{% block content %}
+<div class="page-header page-header-with-back">
+  {% url 'panel:audit' as audit_back %}
+  {% include "panel/includes/back_link.html" with back_url=audit_back back_label="بازگشت به گزارش فعالیت" %}
+  <div>
+    <h1 class="page-title">جزئیات فعالیت</h1>
+    <p class="page-subtitle">{{ row.display_action }}</p>
+  </div>
+</div>
+
+<div class="detail-grid">
+  <div class="card mb-24">
+    <div class="card-header"><span class="card-title">عملیات</span><span class="badge badge-info">{{ row.display_action }}</span></div>
+    <div class="card-body">
+      <div class="detail-row"><span class="detail-label">زمان</span><span class="detail-value">{{ row.created_at|jdate }}</span></div>
+      <div class="detail-row"><span class="detail-label">ادمین</span><span class="detail-value">{{ row.admin_name }}</span></div>
+      <div class="detail-row"><span class="detail-label">نوع هدف</span><span class="detail-value">{% if row.subject_type %}{{ row.subject_type|fa_subject }}{% else %}—{% endif %}</span></div>
+      <div class="detail-row"><span class="detail-label">هدف</span><span class="detail-value">{% if row.subject_description %}{{ row.subject_description }}{% elif row.target %}{{ row.target }}{% else %}—{% endif %}</span></div>
+      <div class="detail-row"><span class="detail-label">جزئیات</span><span class="detail-value">{{ row.detail|fa_detail }}</span></div>
+    </div>
+  </div>
+
+  <div class="card mb-24">
+    <div class="card-header"><span class="card-title">اطلاعات درخواست</span></div>
+    <div class="card-body">
+      <div class="detail-row"><span class="detail-label">آی‌پی</span><span class="detail-value" dir="ltr">{{ row.ip_address|default:"—" }}</span></div>
+      <div class="detail-row"><span class="detail-label">متد</span><span class="detail-value" dir="ltr">{{ row.method|default:"—" }}</span></div>
+      <div class="detail-row"><span class="detail-label">آدرس</span><span class="detail-value" dir="ltr">{{ row.url|default:"—" }}</span></div>
+      <div class="detail-row"><span class="detail-label">مرورگر</span><span class="detail-value" dir="ltr" style="word-break:break-all">{{ row.user_agent|default:"—" }}</span></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

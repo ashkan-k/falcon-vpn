@@ -1,0 +1,34 @@
+[22/Oct/2026 16:07:03] "GET /falcon/orders/1/ HTTP/1.1" 200 16412
+[22/Oct/2026 16:07:03] "GET /falcon-static/panel/css/falcon-ui.css?v=9 HTTP/1.1" 200 44645
+Not Found: /api/notifications/unread-count
+[22/Oct/2026 16:07:08] "GET /api/notifications/unread-count HTTP/1.1" 404 2634
+Not Found: /api/conversations/unread-count
+[22/Oct/2026 16:07:08] "GET /api/conversations/unread-count HTTP/1.1" 404 2634
+Not Found: /api/organization/tree
+[22/Oct/2026 16:07:08] "GET /api/organization/tree?max_depth=1 HTTP/1.1" 404 2619
+Not Found: /api/organization/team
+[22/Oct/2026 16:07:08] "GET /api/organization/team?page=1&per_page=20 HTTP/1.1" 404 2630
+[22/Oct/2026 16:09:35] "GET /falcon/login/ HTTP/1.1" 200 1441
+[22/Oct/2026 16:09:35] "GET /falcon-static/panel/css/falcon-ui.css?v=6 HTTP/1.1" 200 47761
+[22/Oct/2026 16:09:37] "POST /falcon/login/ HTTP/1.1" 302 0
+[22/Oct/2026 16:09:37] "GET /falcon/dashboard/ HTTP/1.1" 200 21357
+[22/Oct/2026 16:09:37] "GET /falcon-static/panel/css/falcon-ui.css?v=9 HTTP/1.1" 200 47761
+[22/Oct/2026 16:09:37] "GET /falcon/dashboard/ HTTP/1.1" 200 21357
+[22/Oct/2026 16:09:38] "GET /falcon/orders/ HTTP/1.1" 200 19166
+[22/Oct/2026 16:09:38] "GET /falcon/receipts/ HTTP/1.1" 200 10463
+[22/Oct/2026 16:09:38] "GET /falcon/users/ HTTP/1.1" 200 14422
+[22/Oct/2026 16:09:38] "GET /falcon/payments/ HTTP/1.1" 200 13728
+[22/Oct/2026 16:09:38] "GET /falcon/tickets/ HTTP/1.1" 200 12616
+[22/Oct/2026 16:09:38] "GET /falcon/discounts/ HTTP/1.1" 200 11979
+[22/Oct/2026 16:09:38] "GET /falcon/servers/ HTTP/1.1" 200 14093
+[22/Oct/2026 16:09:38] "GET /falcon/staff/ HTTP/1.1" 200 11879
+[22/Oct/2026 16:09:38] "GET /falcon/resellers/ HTTP/1.1" 200 12161
+[22/Oct/2026 16:09:38] "GET /falcon/audit/ HTTP/1.1" 200 22991
+[22/Oct/2026 16:09:38] "GET /falcon/broadcast/ HTTP/1.1" 200 11807
+[22/Oct/2026 16:09:38] "GET /falcon/settings/ HTTP/1.1" 200 13568
+[22/Oct/2026 16:09:39] "GET /falcon/orders/ HTTP/1.1" 200 19166
+[22/Oct/2026 16:09:39] "GET /falcon/tickets/ HTTP/1.1" 200 12616
+[22/Oct/2026 16:09:39] "GET /falcon/users/ HTTP/1.1" 200 14422
+[22/Oct/2026 16:09:39] "GET /falcon/orders/ HTTP/1.1" 200 19166
+[22/Oct/2026 16:09:39] "GET /falcon/orders/3/ HTTP/1.1" 200 15026
+[22/Oct/2026 16:09:39] "GET /falcon/dashboard/ HTTP/1.1" 200 21357

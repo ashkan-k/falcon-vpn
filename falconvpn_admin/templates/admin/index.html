@@ -1,0 +1,142 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static jalali_tags %}
+
+{% block bodyclass %}{{ block.super }} falcon-dashboard dashboard{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<section class="fx-hero">
+  <div class="fx-hero__copy">
+    <p class="fx-kicker">Control Center</p>
+    <h1>سلام{% if user.get_short_name %} {{ user.get_short_name }}{% elif user.username %} {{ user.username }}{% endif %}</h1>
+    <p class="fx-hero__sub">همه‌چیز برای مدیریت کاربران، سفارش‌ها و درآمد Falcon در یک نگاه.</p>
+  </div>
+  <div class="fx-hero__orb" aria-hidden="true"></div>
+  <div class="fx-hero__wing" aria-hidden="true">🦅</div>
+</section>
+
+<section class="fx-stats" aria-label="آمار کلیدی">
+  <article class="fx-stat fx-stat--info" style="--d:.05s">
+    <div class="fx-stat__top">
+      <span class="fx-stat__icon">👥</span>
+      <span class="fx-stat__label">کل کاربران</span>
+    </div>
+    <div class="fx-stat__value" data-count="{{ falcon_stats.users_total }}">0</div>
+    <div class="fx-stat__foot">امروز <b>{{ falcon_stats.users_today }}</b> نفر جدید</div>
+  </article>
+
+  <article class="fx-stat fx-stat--ok" style="--d:.12s">
+    <div class="fx-stat__top">
+      <span class="fx-stat__icon">✅</span>
+      <span class="fx-stat__label">فعال</span>
+    </div>
+    <div class="fx-stat__value" data-count="{{ falcon_stats.users_active }}">0</div>
+    <div class="fx-stat__foot">دارای اشتراک Marzban</div>
+  </article>
+
+  <article class="fx-stat fx-stat--warn" style="--d:.19s">
+    <div class="fx-stat__top">
+      <span class="fx-stat__icon">⏳</span>
+      <span class="fx-stat__label">در انتظار</span>
+    </div>
+    <div class="fx-stat__value" data-count="{{ falcon_stats.orders_pending }}">0</div>
+    <div class="fx-stat__foot">از {{ falcon_stats.orders_total }} سفارش کل</div>
+  </article>
+
+  <article class="fx-stat fx-stat--copper" style="--d:.26s">
+    <div class="fx-stat__top">
+      <span class="fx-stat__icon">💰</span>
+      <span class="fx-stat__label">درآمد</span>
+    </div>
+    <div class="fx-stat__value fx-stat__value--sm">{{ falcon_stats.revenue }}</div>
+    <div class="fx-stat__foot">{{ falcon_stats.orders_paid }} سفارش موفق</div>
+  </article>
+</section>
+
+<section class="fx-actions" aria-label="میانبرها">
+  <a class="fx-action" href="{% url 'admin:panel_botuser_changelist' %}" style="--d:.3s">
+    <span class="fx-action__ico">👥</span>
+    <span class="fx-action__body">
+      <strong>کاربران</strong>
+      <small>جستجو، مسدود، مدیریت</small>
+    </span>
+    <span class="fx-action__go">‹</span>
+  </a>
+  <a class="fx-action" href="{% url 'admin:panel_order_changelist' %}" style="--d:.36s">
+    <span class="fx-action__ico">🧾</span>
+    <span class="fx-action__body">
+      <strong>سفارش‌ها</strong>
+      <small>تایید و رد پرداخت</small>
+    </span>
+    <span class="fx-action__go">‹</span>
+  </a>
+  <a class="fx-action" href="{% url 'admin:panel_payment_changelist' %}" style="--d:.42s">
+    <span class="fx-action__ico">💳</span>
+    <span class="fx-action__body">
+      <strong>پرداخت‌ها</strong>
+      <small>رسید و تراکنش‌ها</small>
+    </span>
+    <span class="fx-action__go">‹</span>
+  </a>
+</section>
+
+<section class="fx-sheet" style="--d:.48s">
+  <div class="fx-sheet__head">
+    <div>
+      <h2>آخرین سفارش‌ها</h2>
+      <p>جدیدترین درخواست‌های خرید</p>
+    </div>
+    <a class="fx-link" href="{% url 'admin:panel_order_changelist' %}">همه سفارش‌ها</a>
+  </div>
+
+  {# Desktop / tablet table #}
+  <div class="fx-table-wrap">
+    <table class="fx-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>کاربر</th>
+          <th>پلن</th>
+          <th>مبلغ</th>
+          <th>وضعیت</th>
+          <th>تاریخ</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for o in recent_orders %}
+        <tr>
+          <td><a href="{% url 'admin:panel_order_change' o.id %}">#{{ o.id }}</a></td>
+          <td><code>{{ o.user_id }}</code></td>
+          <td>{{ o.plan_name }}</td>
+          <td class="fx-money">{{ o.amount|floatformat:0 }} <span>تومان</span></td>
+          <td><span class="badge {{ o.badge_class }}">{{ o.status_label }}</span></td>
+          <td class="fx-muted">{% if o.created_at %}{{ o.created_at|jdate }}{% else %}—{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="fx-empty">هنوز سفارشی ثبت نشده</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {# Mobile cards #}
+  <div class="fx-cards">
+    {% for o in recent_orders %}
+    <a class="fx-card" href="{% url 'admin:panel_order_change' o.id %}">
+      <div class="fx-card__row">
+        <strong>#{{ o.id }}</strong>
+        <span class="badge {{ o.badge_class }}">{{ o.status_label }}</span>
+      </div>
+      <div class="fx-card__plan">{{ o.plan_name }}</div>
+      <div class="fx-card__row fx-card__meta">
+        <span>{{ o.user_id }}</span>
+        <span class="fx-money">{{ o.amount|floatformat:0 }} تومان</span>
+      </div>
+    </a>
+    {% empty %}
+    <div class="fx-empty">هنوز سفارشی ثبت نشده</div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

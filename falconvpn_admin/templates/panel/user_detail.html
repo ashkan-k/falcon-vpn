@@ -1,0 +1,194 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | کاربر {{ bot_user.user_id }}{% endblock %}
+{% block content %}
+<div class="page-header page-header-with-back">
+  {% url 'panel:users' as users_back %}
+  {% include "panel/includes/back_link.html" with back_url=users_back back_label="بازگشت به کاربران" %}
+  <div class="page-header-main">
+    <div>
+      <h1 class="page-title">{{ bot_user.display_name|default:bot_user.user_id }}</h1>
+      <p class="page-subtitle" dir="ltr">{% if bot_user.username %}@{{ bot_user.username }} · {% endif %}{{ bot_user.user_id }}</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-outline btn-sm" href="{% url 'panel:user_edit' bot_user.user_id %}">ویرایش</a>
+      <form method="post" action="{% url 'panel:user_delete' bot_user.user_id %}" data-swal-confirm="کاربر {{ bot_user.user_id }} برای همیشه حذف شود؟">
+        {% csrf_token %}
+        <button class="btn btn-danger btn-sm" type="submit">حذف</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<div class="detail-grid">
+  <div>
+    <div class="card mb-24">
+      <div class="card-header">
+        <span class="card-title">پروفایل</span>
+        {% if bot_user.is_banned %}<span class="badge badge-danger">مسدود</span>
+        {% elif bot_user.marzban_username %}<span class="badge badge-success">VPN فعال</span>
+        {% else %}<span class="badge badge-muted">بدون VPN</span>{% endif %}
+      </div>
+      <div class="card-body">
+        <div class="detail-row"><span class="detail-label">تلگرام</span><span class="detail-value" dir="ltr">{{ bot_user.user_id }}</span></div>
+        <div class="detail-row"><span class="detail-label">نام</span><span class="detail-value">{{ bot_user.first_name|default:"—" }}</span></div>
+        <div class="detail-row"><span class="detail-label">یوزرنیم پنل</span><span class="detail-value" dir="ltr">{{ bot_user.marzban_username|default:"—" }}</span></div>
+        <div class="detail-row"><span class="detail-label">عضویت</span><span class="detail-value">{{ bot_user.created_at|jdate }}</span></div>
+        <div class="detail-row"><span class="detail-label">تعداد سفارش‌ها</span><span class="detail-value">{{ stats.orders|fa }} سفارش</span></div>
+        <div class="detail-row"><span class="detail-label">سفارش‌های موفق</span><span class="detail-value">{{ stats.paid|fa }} مورد</span></div>
+        <div class="detail-row"><span class="detail-label">مجموع خرید</span><span class="detail-value">{{ stats.spent|toman }} تومان</span></div>
+        <div class="detail-row"><span class="detail-label">موجودی کیف پول</span><span class="detail-value"><b>{{ bot_user.wallet_balance|default:0|toman }} تومان</b></span></div>
+        <div class="detail-row"><span class="detail-label">معرف</span><span class="detail-value" dir="ltr">{{ bot_user.referred_by|default:"—" }}</span></div>
+        <div class="detail-row"><span class="detail-label">کد دعوت</span><span class="detail-value" dir="ltr">ref_{{ bot_user.user_id }}</span></div>
+        <div class="detail-row"><span class="detail-label">درصد دعوت</span><span class="detail-value">{% if bot_user.referral_percent != None %}{{ bot_user.referral_percent|fa }}٪ (اختصاصی){% else %}عمومی{% endif %}</span></div>
+        <div class="mt-16">
+          {% if bot_user.is_banned %}
+          <form method="post" action="{% url 'panel:user_unban' bot_user.user_id %}">{% csrf_token %}
+            <button class="btn btn-primary btn-sm" type="submit">رفع مسدودی</button>
+          </form>
+          {% else %}
+          <form method="post" action="{% url 'panel:user_ban' bot_user.user_id %}" data-swal-confirm="این کاربر مسدود شود؟">{% csrf_token %}
+            <button class="btn btn-danger btn-sm" type="submit">مسدود کردن</button>
+          </form>
+          {% endif %}
+        </div>
+        <div class="inline-panel mt-16">
+          <form method="post" action="{% url 'panel:user_referral_percent' bot_user.user_id %}" class="inline-form">{% csrf_token %}
+            <div class="form-group grow">
+              <label class="form-label">درصد دعوت اختصاصی این کاربر</label>
+              <div class="inline-controls">
+                <input class="form-input" name="referral_percent" type="number" min="0" max="100" dir="ltr" placeholder="خالی = درصد عمومی" value="{% if bot_user.referral_percent != None %}{{ bot_user.referral_percent }}{% endif %}">
+                <button class="btn btn-primary btn-sm" type="submit">ذخیره درصد</button>
+              </div>
+              <small class="text-muted">خالی بگذارید تا همان درصد عمومی تنظیمات ربات اعمال شود.</small>
+            </div>
+          </form>
+        </div>
+        <form method="post" action="{% url 'panel:user_wallet_adjust' bot_user.user_id %}" class="mt-16">{% csrf_token %}
+          <label class="form-label">مدیریت کیف پول — موجودی فعلی: <b>{{ bot_user.wallet_balance|default:0|toman }} تومان</b></label>
+          <div class="form-row">
+            <div class="form-group">
+              <input class="form-input" name="amount" type="number" min="1" required dir="ltr" placeholder="مبلغ (تومان)">
+            </div>
+            <div class="form-group">
+              <input class="form-input" name="note" placeholder="توضیح اختیاری برای کاربر">
+            </div>
+          </div>
+          <div class="action-bar">
+            <button class="btn btn-primary btn-sm" name="action" value="add" type="submit">افزایش موجودی</button>
+            <button class="btn btn-outline btn-sm" name="action" value="sub" type="submit" data-swal-confirm="از کیف پول این کاربر کم شود؟">کاهش موجودی</button>
+          </div>
+          <small class="text-muted">بعد از تغییر، به کاربر در تلگرام پیام داده می‌شود.</small>
+        </form>
+      </div>
+    </div>
+
+    {% if live %}
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">اشتراک زنده</span></div>
+      <div class="card-body">
+        <div class="subscription-box">
+          <div class="sub-header">
+            <div class="sub-status">
+              {% if live.status == 'active' %}<span class="badge badge-success">فعال</span>{% else %}<span class="badge badge-danger">{{ live.status|fa_status }}</span>{% endif %}
+              {% if live.online %}<span class="badge badge-info">آنلاین</span>{% endif %}
+            </div>
+            {% if bot_user.marzban_username %}
+            <div class="sub-qr"><img src="{% url 'panel:user_qr' bot_user.user_id %}" alt="QR"></div>
+            {% endif %}
+          </div>
+          <div class="sub-usage">
+            <div class="usage-label"><span>مصرف</span><span>{{ live.used_gb }} / {% if live.limit_gb %}{{ live.limit_gb }}{% else %}نامحدود{% endif %} گیگ</span></div>
+            <div class="progress-bar"><div class="progress-fill {% if live.percent > 90 %}danger{% elif live.percent > 70 %}warning{% endif %}" style="width:{{ live.percent }}%"></div></div>
+            <div class="usage-label" style="margin-top:10px"><span>انقضا</span><span>{% if live.expire %}{{ live.expire|jdate }}{% else %}—{% endif %}</span></div>
+          </div>
+        </div>
+        <div class="action-bar">
+          <form method="post" action="{% url 'panel:user_resend' bot_user.user_id %}">{% csrf_token %}<button class="btn btn-primary btn-sm">ارسال لینک</button></form>
+          <form method="post" action="{% url 'panel:user_reset' bot_user.user_id %}">{% csrf_token %}<button class="btn btn-outline btn-sm">ریست مصرف</button></form>
+          <form method="post" action="{% url 'panel:user_status' bot_user.user_id %}">{% csrf_token %}<input type="hidden" name="status" value="disabled"><button class="btn btn-outline btn-sm">خاموش</button></form>
+          <form method="post" action="{% url 'panel:user_status' bot_user.user_id %}">{% csrf_token %}<input type="hidden" name="status" value="active"><button class="btn btn-outline btn-sm">روشن</button></form>
+        </div>
+        <form method="post" action="{% url 'panel:user_extend' bot_user.user_id %}" class="form-row mt-16">{% csrf_token %}
+          <div class="form-group"><label class="form-label">روز</label><input class="form-input" name="days" type="number" min="0" value="30"></div>
+          <div class="form-group"><label class="form-label">گیگ</label><input class="form-input" name="gb" type="number" min="0" value="0"></div>
+          <div class="form-group" style="align-self:end"><button class="btn btn-primary btn-sm">تمدید همین کاربر</button></div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <div class="card-header"><span class="card-title">سفارش‌ها</span></div>
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead><tr><th>#</th><th>پلن</th><th>مبلغ</th><th>وضعیت</th><th>تاریخ</th></tr></thead>
+          <tbody>
+            {% for o in orders %}
+            <tr>
+              <td><a href="{% url 'panel:order_detail' o.id %}">#{{ o.id|fa }}</a></td>
+              <td>{{ o.plan_display }}</td>
+              <td>{{ o.amount|toman }}</td>
+              <td>{% include "panel/includes/order_status.html" with order=o %}</td>
+              <td>{{ o.created_at|jdate }}</td>
+            </tr>
+            {% empty %}<tr><td colspan="5"><div class="empty-state">سفارشی نیست.</div></td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">برچسب‌ها</span></div>
+      <div class="card-body">
+        <div class="mb-16">{% for tag in tags %}<span class="badge badge-info">{{ tag|fa_tag }}</span> {% empty %}<span class="text-muted">برچسبی ندارد</span>{% endfor %}</div>
+        <form method="post" action="{% url 'panel:user_tag' bot_user.user_id %}" class="form-row">{% csrf_token %}
+          <div class="form-group">
+            <select class="form-select" name="tag"><option value="vip">ویژه</option><option value="problem">مشکل‌دار</option><option value="reseller">نماینده</option></select>
+          </div>
+          <div class="form-group" style="align-self:end;display:flex;gap:8px">
+            <button class="btn btn-primary btn-sm" name="remove" value="0">افزودن</button>
+            <button class="btn btn-outline btn-sm" name="remove" value="1">حذف</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">پیام تلگرام</span></div>
+      <div class="card-body">
+        <form method="post" action="{% url 'panel:user_message' bot_user.user_id %}">{% csrf_token %}
+          <textarea class="form-textarea" name="text" rows="3" placeholder="پیام مستقیم" required></textarea>
+          <button class="btn btn-primary btn-sm mt-16">ارسال</button>
+        </form>
+      </div>
+    </div>
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">یادداشت داخلی</span></div>
+      <div class="card-body">
+        <form method="post" action="{% url 'panel:user_note' bot_user.user_id %}">{% csrf_token %}
+          <input class="form-input" name="body" placeholder="یادداشت" required>
+          <button class="btn btn-outline btn-sm mt-16">ثبت</button>
+        </form>
+        <div class="mt-16">
+          {% for note in notes %}
+          <div class="detail-row"><span class="detail-label">{{ note.created_at|jdate:"short" }} · {{ note.admin_name }}</span><span class="detail-value">{{ note.body }}</span></div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    {% if is_manager %}
+    <div class="card">
+      <div class="card-header"><span class="card-title">هدیه / تست</span></div>
+      <div class="card-body">
+        <form method="post" action="{% url 'panel:user_gift' bot_user.user_id %}">{% csrf_token %}
+          <select class="form-select" name="plan_id">{% for plan in plans %}<option value="{{ plan.id }}">{{ plan.name }}</option>{% endfor %}</select>
+          <button class="btn btn-primary btn-sm mt-16">فعال‌سازی بدون پرداخت</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

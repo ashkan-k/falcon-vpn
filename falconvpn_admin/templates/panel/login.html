@@ -1,0 +1,39 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Falcon VPN | ورود</title>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'panel/css/falcon-ui.css' %}?v=6">
+
+</head>
+<body>
+<div class="login-page">
+  <div class="login-card">
+    <div class="login-logo">
+      <div class="logo-icon">F</div>
+      <h1>Falcon VPN</h1>
+      <p>ورود به پنل مدیریت</p>
+    </div>
+    {% if form.errors %}
+    <div class="login-error"><span>نام کاربری یا رمز عبور اشتباه است.</span></div>
+    {% endif %}
+    <form method="post" action="{% url 'panel:login' %}">
+      {% csrf_token %}
+      <div class="form-group">
+        <label class="form-label">نام کاربری</label>
+        <input type="text" name="username" class="form-input" placeholder="نام کاربری" required autofocus value="{{ form.username.value|default:'' }}">
+      </div>
+      <div class="form-group">
+        <label class="form-label">رمز عبور</label>
+        <input type="password" name="password" class="form-input" placeholder="رمز عبور" required>
+      </div>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="btn btn-primary btn-block btn-lg" style="margin-top:10px">ورود به پنل</button>
+    </form>
+  </div>
+</div>
+</body>
+</html>

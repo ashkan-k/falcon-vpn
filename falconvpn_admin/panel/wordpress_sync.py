@@ -1,0 +1,376 @@
+"""سینک پلن‌ها با فروشگاه ووکامرس و ثبت خرید فینوپال."""
+from __future__ import annotations
+
+import hmac
+import json
+import logging
+import re
+from datetime import datetime, timedelta
+
+from django.db import connection, transaction
+from django.utils import timezone
+
+from .marzban import generate_marzban_username
+from .models import BotSetting, BotUser, Order, Payment, Plan, VpnServer
+from .referral import apply_referral_reward
+from .services import client_for, direct_from_result, issue_invoice, link_message
+
+logger = logging.getLogger(__name__)
+
+SECRET_HEADER = "X-Falcon-Secret"
+SESSION_HOURS = 12
+
+
+def authorized(request) -> bool:
+    secret = (BotSetting.get("wp_sync_secret", "") or "").strip()
+    given = (request.headers.get(SECRET_HEADER) or "").strip()
+    if not secret or not given:
+        return False
+    return hmac.compare_digest(secret, given)
+
+
+def plans_payload() -> list[dict]:
+    rows = []
+    for plan in Plan.objects.all():
+        rows.append(
+            {
+                "id": plan.id,
+                "name": plan.name,
+                "data_limit_gb": int(plan.data_limit_gb),
+                "days": int(plan.days),
+                "price": int(plan.price),
+                "emoji": plan.emoji or "⚡",
+                "is_active": bool(plan.is_active),
+                "sort_order": int(plan.sort_order or 0),
+            }
+        )
+    return rows
+
+
+def push_plans_to_wordpress() -> tuple[bool, str]:
+    site = (BotSetting.get("wp_site_url", "") or "").strip().rstrip("/")
+    secret = (BotSetting.get("wp_sync_secret", "") or "").strip()
+    if not site:
+        return False, "آدرس فروشگاه در تنظیمات پرداخت خالی است."
+    if not secret:
+        return False, "کلید مشترک فروشگاه خالی است."
+    if not site.startswith("http://") and not site.startswith("https://"):
+        return False, "آدرس فروشگاه باید با http:// یا https:// شروع شود."
+
+    try:
+        import requests
+    except ImportError:
+        return False, "کتابخانه requests نصب نیست."
+
+    url = site + "/wp-json/falconvpn/v1/sync-plans"
+    try:
+        resp = requests.post(
+            url,
+            json={"plans": plans_payload()},
+            headers={SECRET_HEADER: secret, "Accept": "application/json"},
+            timeout=25,
+        )
+    except Exception as exc:
+        logger.warning("سینک پلن با فروشگاه ناموفق: %s", exc)
+        return False, f"اتصال به فروشگاه برقرار نشد: {exc}"
+
+    if resp.status_code != 200:
+        return False, f"فروشگاه پاسخ {resp.status_code} داد: {resp.text[:240]}"
+    try:
+        data = resp.json()
+    except ValueError:
+        return False, "پاسخ فروشگاه قابل خواندن نبود."
+    count = data.get("count", 0)
+    return True, f"پلن‌ها در فروشگاه همگام شد ({count} پلن)."
+
+
+def push_plans_after_change(request) -> None:
+    """اگر آدرس فروشگاه پر باشد، بعد از تغییر پلن سینک را صدا می‌زند."""
+    from django.contrib import messages
+
+    site = (BotSetting.get("wp_site_url", "") or "").strip()
+    if not site:
+        return
+    ok, detail = push_plans_to_wordpress()
+    if not ok:
+        messages.warning(request, "در ربات ذخیره شد، اما همگام‌سازی فروشگاه ناموفق بود: " + detail)
+
+
+def request_json(request) -> dict:
+    try:
+        data = json.loads((request.body or b"{}").decode("utf-8") or "{}")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _as_aware(value):
+    if not value:
+        return None
+    if isinstance(value, str):
+        text = value.strip().replace("Z", "")
+        try:
+            value = datetime.fromisoformat(text)
+        except ValueError:
+            return None
+    if timezone.is_naive(value):
+        value = timezone.make_aware(value, timezone.get_current_timezone())
+    return value
+
+
+def _config_name(order_id: int) -> str:
+    try:
+        with connection.cursor() as cur:
+            cur.execute("SELECT config_name FROM orders WHERE id = %s", [order_id])
+            row = cur.fetchone()
+    except Exception:
+        return ""
+    if not row or not row[0]:
+        return ""
+    name = str(row[0]).strip().lower()
+    if re.fullmatch(r"[a-z]{2,20}", name):
+        return name
+    return ""
+
+
+def _create_vpn(order: Order, plan: dict) -> tuple[str | None, str | None, str]:
+    server = VpnServer.objects.filter(id=order.server_id).first() if order.server_id else None
+    client = client_for(server)
+    if not client.configured:
+        return None, None, "تنظیمات Marzban در پنل کامل نیست."
+
+    base = _config_name(order.id)
+    username = None
+    result = None
+    for attempt in range(5):
+        if base:
+            suffix = base if attempt == 0 else f"{base}{attempt + 1}"
+            username = f"falcon_{order.user_id}_{suffix}"
+        else:
+            username = generate_marzban_username(order.user_id)
+        result = client.create_user(username, plan["data_limit_gb"], plan["days"])
+        if result and client.get_user(username):
+            break
+        result = None
+    if not result or not username:
+        return None, None, "ساخت کانفیگ در سرور ناموفق بود."
+    link = direct_from_result(result, client, username) or ""
+    return username, link, ""
+
+
+def _links_for_paid(order: Order) -> dict:
+    user = BotUser.objects.filter(user_id=order.user_id).first()
+    username = (user.marzban_username if user else "") or ""
+    link = ""
+    if username:
+        server = VpnServer.objects.filter(id=order.server_id).first() if order.server_id else None
+        client = client_for(server)
+        if client.configured:
+            link = direct_from_result(None, client, username) or ""
+    invoice = ""
+    try:
+        invoice = issue_invoice(order.id).number
+    except Exception:
+        logger.warning("خواندن فاکتور سفارش %s ناموفق بود", order.id)
+    return {
+        "ok": True,
+        "already": True,
+        "username": username,
+        "direct_link": link,
+        "invoice": invoice,
+    }
+
+
+def _notify_user(order: Order, plan: dict, username: str, link: str, invoice: str) -> None:
+    from .views import _telegram_send
+
+    reward = apply_referral_reward(order.id)
+    if reward:
+        _telegram_send(
+            int(reward["referrer_id"]),
+            f"🎁 <b>پاداش دعوت واریز شد</b>\n\n"
+            f"یک نفر با کد دعوت شما خرید کرد.\n"
+            f"سهم شما: <b>{reward['percent']}٪</b> = "
+            f"<b>{reward['amount']:,} تومان</b>\n"
+            f"این مبلغ به کیف پولتان اضافه شد و فقط برای خرید VPN "
+            f"داخل ربات قابل استفاده است (قابل برداشت نیست).",
+        )
+    if link:
+        text = link_message(
+            plan["name"],
+            plan["data_limit_gb"],
+            plan["days"],
+            username,
+            link,
+            invoice,
+        )
+    else:
+        text = (
+            f"✅ <b>پرداخت شما ثبت شد</b>\n\n"
+            f"📦 پلن: <b>{plan['name']}</b>\n"
+            f"👤 یوزرنیم پنل: <code>{username}</code>\n\n"
+            f"⚠️ لینک اتصال از سرور دریافت نشد. با پشتیبانی تماس بگیرید."
+        )
+    _telegram_send(order.user_id, text)
+
+
+def fulfill_order(order: Order, ref_id: str, wc_order_id: int | None) -> tuple[int, dict]:
+    """همان مسیر تایید کارت‌به‌کارت: سفارش پرداخت‌شده، کانفیگ تازه، پیام تلگرام."""
+    plan = Plan.get_dict(order.plan_name)
+    if not plan:
+        return 500, {"ok": False, "error": "پلن این سفارش در ربات پیدا نشد."}
+
+    with transaction.atomic():
+        locked = Order.objects.select_for_update().filter(id=order.id).first()
+        if not locked:
+            return 404, {"ok": False, "error": "سفارش پیدا نشد."}
+        if locked.status == "paid":
+            payload = _links_for_paid(locked)
+            return 200, payload
+        if locked.status in {"cancelled", "failed"}:
+            return 409, {"ok": False, "error": "این سفارش لغو شده و قابل فعال‌سازی نیست."}
+
+        username, link, err = _create_vpn(locked, plan)
+        if not username:
+            return 502, {"ok": False, "error": err}
+
+        note = (locked.admin_note or "").strip()
+        extra = f"finopal:{ref_id or '-'}"
+        if wc_order_id:
+            extra += f" wc:{wc_order_id}"
+        locked.admin_note = (note + "\n" + extra).strip() if note else extra
+        locked.status = "paid"
+        locked.payment_method = "online"
+        locked.reviewed_at = timezone.now()
+        locked.save()
+        Payment.objects.filter(order_id=locked.id, payment_type="finopal").update(status="paid")
+        BotUser.objects.filter(user_id=locked.user_id).update(marzban_username=username)
+
+    invoice = ""
+    try:
+        invoice = issue_invoice(locked.id).number
+    except Exception:
+        logger.warning("صدور فاکتور سفارش %s ناموفق بود", locked.id)
+    try:
+        _notify_user(locked, plan, username, link or "", invoice)
+    except Exception:
+        logger.exception("اطلاع‌رسانی سفارش %s ناموفق بود", locked.id)
+    return 200, {
+        "ok": True,
+        "already": False,
+        "username": username,
+        "direct_link": link or "",
+        "invoice": invoice,
+    }
+
+
+def session_for_token(token: str) -> tuple[int, dict]:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", token or ""):
+        return 404, {"ok": False, "error": "لینک پرداخت نامعتبر است."}
+    payment = (
+        Payment.objects.filter(payment_type="finopal", reference_id=token).order_by("-id").first()
+    )
+    if not payment:
+        return 404, {"ok": False, "error": "این لینک پرداخت پیدا نشد."}
+    order = Order.objects.filter(id=payment.order_id).first()
+    if not order:
+        return 404, {"ok": False, "error": "سفارش پیدا نشد."}
+
+    created = _as_aware(payment.created_at)
+    if (
+        order.status not in {"paid"}
+        and created
+        and timezone.now() - created > timedelta(hours=SESSION_HOURS)
+    ):
+        return 410, {"ok": False, "error": "مهلت این لینک پرداخت تمام شده. از ربات دوباره پرداخت را بزنید."}
+
+    plan_row = Plan.objects.filter(id=order.plan_name).first()
+    user = BotUser.objects.filter(user_id=order.user_id).first()
+    name = ""
+    if user:
+        name = user.first_name or user.username or ""
+    return 200, {
+        "ok": True,
+        "order_id": order.id,
+        "user_id": int(order.user_id),
+        "plan_id": order.plan_name,
+        "plan_name": plan_row.name if plan_row else order.plan_name,
+        "emoji": (plan_row.emoji if plan_row else "") or "",
+        "amount_toman": int(order.amount or 0),
+        "status": order.status,
+        "customer_name": name,
+    }
+
+
+def mark_token_paid(token: str, ref_id: str, wc_order_id: int, amount_toman: int, amount_rial: int) -> tuple[int, dict]:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", token or ""):
+        return 404, {"ok": False, "error": "توکن نامعتبر است."}
+    payment = (
+        Payment.objects.filter(payment_type="finopal", reference_id=token).order_by("-id").first()
+    )
+    if not payment:
+        return 404, {"ok": False, "error": "پرداخت پیدا نشد."}
+    order = Order.objects.filter(id=payment.order_id).first()
+    if not order:
+        return 404, {"ok": False, "error": "سفارش پیدا نشد."}
+    expected = int(order.amount or 0)
+    toman_ok = amount_toman > 0 and abs(amount_toman - expected) <= 1
+    rial_ok = amount_rial > 0 and abs(amount_rial - expected * 10) <= 10
+    if order.status != "paid" and not (toman_ok or rial_ok):
+        return 409, {"ok": False, "error": "مبلغ پرداخت با سفارش ربات یکی نیست."}
+    return fulfill_order(order, ref_id, wc_order_id)
+
+
+def register_shop_sale(
+    *,
+    plan_id: str,
+    telegram_id: int,
+    amount_toman: int,
+    wc_order_id: int,
+    ref_id: str,
+    customer_name: str,
+) -> tuple[int, dict]:
+    plan_row = Plan.objects.filter(id=plan_id).first()
+    if not plan_row:
+        return 404, {"ok": False, "error": "این پلن در ربات ثبت نشده است."}
+    if amount_toman <= 0:
+        return 400, {"ok": False, "error": "مبلغ نامعتبر است."}
+    if telegram_id <= 0:
+        return 400, {"ok": False, "error": "آیدی تلگرام نامعتبر است."}
+
+    reference = f"wc:{int(wc_order_id)}"
+    existing = Payment.objects.filter(payment_type="finopal", reference_id=reference).order_by("-id").first()
+    if existing:
+        order = Order.objects.filter(id=existing.order_id).first()
+        if not order:
+            return 404, {"ok": False, "error": "سفارش فروشگاه در ربات پیدا نشد."}
+        return fulfill_order(order, ref_id, wc_order_id)
+
+    user = BotUser.objects.filter(user_id=telegram_id).first()
+    if user and user.is_banned:
+        return 403, {"ok": False, "error": "این کاربر در ربات مسدود است."}
+    if not user:
+        BotUser.objects.create(
+            user_id=telegram_id,
+            first_name=(customer_name or "")[:128],
+            created_at=timezone.now(),
+            wallet_balance=0,
+            is_admin=False,
+            is_banned=False,
+        )
+    order = Order.objects.create(
+        user_id=telegram_id,
+        plan_name=plan_id,
+        amount=int(amount_toman),
+        payment_method="online",
+        status="pending",
+        created_at=timezone.now(),
+    )
+    Payment.objects.create(
+        order_id=order.id,
+        payment_type="finopal",
+        reference_id=reference,
+        status="pending",
+        created_at=timezone.now(),
+    )
+    return fulfill_order(order, ref_id, wc_order_id)

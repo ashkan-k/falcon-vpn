@@ -1,0 +1,39 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | تیکت #{{ ticket.id }}{% endblock %}
+{% block content %}
+<div class="page-header page-header-with-back">
+  {% url 'panel:tickets' as tickets_back %}
+  {% include "panel/includes/back_link.html" with back_url=tickets_back back_label="بازگشت به تیکت‌ها" %}
+  <div class="page-header-main">
+    <div>
+      <h1 class="page-title">تیکت #{{ ticket.id|fa }} — {{ ticket.subject }}</h1>
+      <p class="page-subtitle">کاربر <a href="{% url 'panel:user_detail' ticket.user_id %}">{{ ticket.user_id|fa }}</a> · {% include "panel/includes/ticket_status.html" %}</p>
+    </div>
+    {% if ticket.status == 'open' %}
+    <form method="post" action="{% url 'panel:ticket_answered' ticket.id %}">{% csrf_token %}
+      <button class="btn btn-primary btn-sm" type="submit">پاسخ داده شد</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+<div class="card">
+  <div class="ticket-chat">
+    {% for msg in ticket_messages %}
+    <div class="ticket-bubble {% if msg.sender == 'admin' %}admin{% else %}user{% endif %}">
+      <div>{{ msg.body|linebreaksbr }}</div>
+      <div class="bubble-time">{% if msg.sender == 'admin' %}{{ msg.admin_name }} · {% endif %}{{ msg.created_at|jdate }}</div>
+    </div>
+    {% empty %}
+    <div class="empty-state">پیامی نیست.</div>
+    {% endfor %}
+  </div>
+  <form class="ticket-reply" method="post" action="{% url 'panel:ticket_reply' ticket.id %}">{% csrf_token %}
+    <textarea name="body" placeholder="پاسخ پشتیبانی" required></textarea>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <label class="form-check" style="font-size:12px"><input type="checkbox" name="close" value="1"> بستن بعد از پاسخ</label>
+      <button class="btn btn-primary btn-sm">ارسال در تلگرام</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
