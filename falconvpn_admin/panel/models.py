@@ -61,8 +61,6 @@ class Order(models.Model):
     reseller_user_id = models.BigIntegerField(null=True, blank=True)
     referral_user_id = models.BigIntegerField(null=True, blank=True)
     refunded = models.BooleanField(default=False)
-    config_name = models.CharField(max_length=64, null=True, blank=True)
-    renew_username = models.CharField(max_length=128, null=True, blank=True)
 
     class Meta:
         managed = False

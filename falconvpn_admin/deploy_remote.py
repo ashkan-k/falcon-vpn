@@ -103,8 +103,7 @@ curl -s -o /dev/null -w "login:%{http_code}\n" http://127.0.0.1:8011/falcon/logi
 test -f /opt/falcon-admin/panel/wordpress_sync.py
 test -f /opt/falcon-admin/panel/wordpress_views.py
 grep -n "api/wp/plans" /opt/falcon-admin/panel/urls.py | head -1
-grep -n "تسویه همکاری" /opt/falcon-admin/templates/panel/accounting.html | head -1
-grep -n "orders_export" /opt/falcon-admin/panel/views.py | head -1
+grep -n "wp_site_url" /opt/falcon-admin/templates/panel/bot_settings.html | head -1
 echo DEPLOY_OK
 """
 
@@ -129,9 +128,8 @@ systemctl restart falcon-bot 2>/dev/null || systemctl restart falconvpn-bot 2>/d
 sleep 2
 systemctl is-active falcon-bot 2>/dev/null || systemctl is-active falconvpn-bot 2>/dev/null || echo bot-service-unknown
 grep -n "falcon-pay" /root/falcon-bot/handlers/shop.py | head -1
-grep -n "start_renew" /root/falcon-bot/handlers/shop.py | head -1
-grep -n "renew_username" /root/falcon-bot/database.py | head -1
-grep -n "BTN_CANCEL_TICKET" /root/falcon-bot/utils/keyboard.py | head -1
+grep -n "finopal" /root/falcon-bot/database.py | head -1
+grep -n "wp_site_url" /root/falcon-bot/database.py | head -1
 echo BOT_OK
 """
 

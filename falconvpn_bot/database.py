@@ -72,11 +72,17 @@ CREATE TABLE IF NOT EXISTS bot_settings (
 """
 
 DEFAULT_PLANS = [
-    ("plan_5g", "۵ گیگابایت — ۱ ماهه", 5, 30, 35_000, "🌱", 1),
-    ("plan_10g", "۱۰ گیگابایت — ۱ ماهه", 10, 30, 70_000, "⚡", 2),
+    ("plan_5g", "۵ گیگابایت — ۱ ماهه", 5, 30, 45_000, "🌱", 1),
+    ("plan_10g", "۱۰ گیگابایت — ۱ ماهه", 10, 30, 85_000, "⚡", 2),
     ("plan_15g", "۱۵ گیگابایت — ۱ ماهه", 15, 30, 105_000, "🚀", 3),
     ("plan_20g", "۲۰ گیگابایت — ۱ ماهه", 20, 30, 140_000, "🔥", 4),
     ("plan_30g", "۳۰ گیگابایت — ۱ ماهه", 30, 30, 210_000, "💎", 5),
+    ("plan_40g", "۴۰ گیگابایت — ۱ ماهه", 40, 30, 270_000, "🎯", 6),
+    ("plan_50g", "۵۰ گیگابایت — ۱ ماهه", 50, 30, 325_000, "⭐", 7),
+    ("plan_75g", "۷۵ گیگابایت — ۱ ماهه", 75, 30, 475_000, "🚀", 8),
+    ("plan_100g", "۱۰۰ گیگابایت — ۱ ماهه", 100, 30, 600_000, "👑", 9),
+    ("plan_150g", "۱۵۰ گیگابایت — ۱ ماهه", 150, 30, 850_000, "💠", 10),
+    ("plan_200g", "۲۰۰ گیگابایت — ۱ ماهه", 200, 30, 1_100_000, "🏆", 11),
 ]
 
 # کلیدها و مقادیر پیش‌فرض تنظیمات ربات
@@ -139,7 +145,6 @@ class Database:
             "reseller_user_id": "ALTER TABLE orders ADD COLUMN reseller_user_id INTEGER",
             "referral_user_id": "ALTER TABLE orders ADD COLUMN referral_user_id INTEGER",
             "refunded": "ALTER TABLE orders ADD COLUMN refunded INTEGER DEFAULT 0",
-            "renew_username": "ALTER TABLE orders ADD COLUMN renew_username TEXT",
         }
         for col, ddl in alters.items():
             if col not in cols:
@@ -574,16 +579,14 @@ class Database:
         reseller_user_id: int | None = None,
         config_name: str | None = None,
         referral_user_id: int | None = None,
-        renew_username: str | None = None,
     ) -> int:
         return await self._execute(
             """
             INSERT INTO orders (
                 user_id, plan_name, amount, payment_method, status,
-                discount_code, server_id, reseller_user_id, config_name,
-                referral_user_id, renew_username
+                discount_code, server_id, reseller_user_id, config_name, referral_user_id
             )
-            VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
             """,
             (
                 user_id,
@@ -595,7 +598,6 @@ class Database:
                 reseller_user_id,
                 config_name,
                 referral_user_id,
-                renew_username,
             ),
         )
 

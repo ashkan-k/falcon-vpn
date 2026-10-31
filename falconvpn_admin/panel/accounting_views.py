@@ -69,7 +69,7 @@ def _period(request) -> tuple[str, date | None, date | None, str]:
     today = timezone.localdate()
     key = (request.GET.get("range") or request.POST.get("range") or "month").strip()
     if key == "all":
-        return "all", None, None, "همه"
+        return "all", None, None, "از ابتدا"
     if key == "today":
         return "today", today, today, "امروز"
     if key == "prev":
@@ -238,6 +238,20 @@ def accounting(request):
     withdrawals = list(withdrawal_qs)
     period = _settlement(cash, expenses, withdrawals, name_a, name_b)
 
+    all_sales = _sale_rows(None, None, skipped)
+    all_cash_rows = [row for row in all_sales if row["bucket"] == "cash"]
+    all_cash = sum(row["amount"] for row in all_cash_rows)
+    all_card = sum(row["amount"] for row in all_cash_rows if row["method"] == "card")
+    all_online = sum(row["amount"] for row in all_cash_rows if row["method"] == "online")
+    all_skipped = [row for row in all_sales if row["bucket"] == "skipped" and row["method"] in CASH_METHODS]
+    lifetime = _settlement(
+        all_cash,
+        list(AccountingExpense.objects.all()),
+        list(AccountingWithdrawal.objects.all()),
+        name_a,
+        name_b,
+    )
+
     refund_qs = Refund.objects.all()
     if start:
         refund_qs = refund_qs.filter(created_at__date__gte=start)
@@ -282,8 +296,13 @@ def accounting(request):
             "unknown": unknown,
             "skipped_count": len(skipped_rows),
             "skipped_amount": sum(row["amount"] for row in skipped_rows),
+            "lifetime_card": all_card,
+            "lifetime_online": all_online,
+            "lifetime_skipped_count": len(all_skipped),
+            "lifetime_skipped_amount": sum(row["amount"] for row in all_skipped),
             "refunds": refunds,
             "period": period,
+            "lifetime": lifetime,
             "expenses": expenses,
             "withdrawals": withdrawals,
             "categories": AccountingExpense.CATEGORY_CHOICES,

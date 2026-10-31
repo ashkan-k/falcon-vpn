@@ -222,7 +222,7 @@ class MarzbanAPI:
             return False
 
     async def modify_user(self, username: str, data_limit_gb: int, days: int) -> Optional[dict]:
-        """تمدید / تغییر پلن کاربر (از الان + روز)."""
+        """تمدید / تغییر پلن کاربر"""
         expire_ts = int((datetime.now() + timedelta(days=days)).timestamp())
         data_limit_bytes = data_limit_gb * 1024 * 1024 * 1024
 
@@ -243,42 +243,6 @@ class MarzbanAPI:
             return None
         except Exception as exc:
             logger.error("خطا در تغییر کاربر Marzban: %s", exc)
-            return None
-
-    async def renew_user(self, username: str, data_limit_gb: int, days: int) -> Optional[dict]:
-        """تمدید کانفیگ موجود: مهلت از باقی‌مانده فعلی، حجم پلن جدید، ریست مصرف."""
-        existing = await self.get_user(username)
-        if not existing:
-            logger.error("تمدید ناموفق؛ کاربر %s در Marzban نیست", username)
-            return None
-
-        now_ts = int(datetime.now().timestamp())
-        current_expire = int(existing.get("expire") or 0)
-        base_ts = max(now_ts, current_expire) if current_expire > 0 else now_ts
-        expire_ts = base_ts + int(days) * 86400
-        data_limit_bytes = int(data_limit_gb) * 1024 * 1024 * 1024
-
-        # مصرف قبلی را صفر کن تا حجم پلن جدید کامل در دسترس باشد
-        await self.reset_user_traffic(username)
-
-        payload = {
-            "expire": expire_ts,
-            "data_limit": data_limit_bytes,
-            "status": "active",
-        }
-        try:
-            resp = await self._request("PUT", f"/api/user/{username}", json=payload)
-            if resp.status_code == 200:
-                verified = await self.get_user(username)
-                return verified or resp.json()
-            logger.error(
-                "تمدید کاربر Marzban ناموفق: status=%s body=%s",
-                resp.status_code,
-                resp.text,
-            )
-            return None
-        except Exception as exc:
-            logger.error("خطا در تمدید کاربر Marzban: %s", exc)
             return None
 
     async def ensure_user(

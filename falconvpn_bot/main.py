@@ -231,12 +231,10 @@ async def handle_text(update: Update, context) -> None:
     from handlers.shop import (
         cancel_order,
         handle_receipt,
-        handle_renew_target,
         pay_card,
         pay_online,
         select_plan,
         show_plans,
-        start_renew,
     )
     from handlers.start import start
     from handlers.support import show_help, show_support
@@ -249,7 +247,6 @@ async def handle_text(update: Update, context) -> None:
         BTN_BACK,
         BTN_BUY,
         BTN_CANCEL_ORDER,
-        BTN_CANCEL_TICKET,
         BTN_DASHBOARD,
         BTN_HELP,
         BTN_NO_REFERRAL,
@@ -298,7 +295,6 @@ async def handle_text(update: Update, context) -> None:
 
     from handlers.commerce import (
         ask_ticket,
-        cancel_ticket,
         handle_config_name,
         handle_referral_code,
         handle_server,
@@ -307,19 +303,8 @@ async def handle_text(update: Update, context) -> None:
         show_wallet,
     )
 
-    if text == BTN_CANCEL_TICKET or (
-        context.user_data.get("awaiting_ticket") and text == BTN_CANCEL_ORDER
-    ):
-        await cancel_ticket(update, context)
-        return
-    if context.user_data.get("awaiting_ticket") and text not in {BTN_BACK, BTN_TICKET}:
+    if context.user_data.get("awaiting_ticket") and text not in {BTN_CANCEL_ORDER, BTN_BACK}:
         await save_ticket(update, context)
-        return
-    if context.user_data.get("awaiting_renew_target") and text not in {
-        BTN_CANCEL_ORDER,
-        BTN_BACK,
-    }:
-        await handle_renew_target(update, context)
         return
     if context.user_data.get("awaiting_config_name") and text not in {BTN_CANCEL_ORDER, BTN_BACK}:
         await handle_config_name(update, context)
@@ -334,17 +319,14 @@ async def handle_text(update: Update, context) -> None:
     if context.user_data.get("awaiting_receipt"):
         menu_buttons = {
             BTN_BUY, BTN_DASHBOARD, BTN_SUPPORT, BTN_HELP, BTN_ADMIN, BTN_BACK,
-            BTN_CANCEL_ORDER, BTN_RENEW, BTN_WALLET, BTN_TICKET,
+            BTN_CANCEL_ORDER, BTN_RENEW, BTN_WALLET,
         }
         if text not in menu_buttons and plan_key_from_label(text, plans) is None:
             await handle_receipt(update, context)
             return
 
-    if text == BTN_BUY:
+    if text == BTN_BUY or text == BTN_RENEW:
         await show_plans(update, context)
-        return
-    if text == BTN_RENEW:
-        await start_renew(update, context)
         return
     if text == BTN_DASHBOARD:
         await show_dashboard(update, context)
@@ -363,9 +345,6 @@ async def handle_text(update: Update, context) -> None:
         return
     if text == BTN_BACK:
         context.user_data.pop("admin_mode", None)
-        context.user_data.pop("awaiting_ticket", None)
-        context.user_data.pop("awaiting_renew_target", None)
-        context.user_data.pop("renew_username", None)
         await start(update, context)
         return
 

@@ -6,7 +6,7 @@ import html
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from utils.helpers import bytes_to_gb, extract_direct_link, ltr_text, to_shamsi
+from utils.helpers import bytes_to_gb, extract_direct_link, to_shamsi
 from utils.keyboard import dashboard_keyboard, main_menu_keyboard
 
 STATUS_MAP = {
@@ -32,7 +32,7 @@ def _format_config(index: int, total: int, user: dict) -> str:
         traffic = f"📥 مصرف: {used_gb} گیگ · نامحدود"
 
     expire = user.get("expire")
-    expire_str = ltr_text(to_shamsi(expire)) if expire else "—"
+    expire_str = to_shamsi(expire) if expire else "—"
     online = "🟢 آنلاین" if user.get("online_at") else "⚪ آفلاین"
 
     lines = [
@@ -94,7 +94,7 @@ async def show_dashboard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             used = bytes_to_gb(int(cfg.get("used_traffic") or 0))
             limit = int(cfg.get("data_limit") or 0)
             limit_txt = f"{bytes_to_gb(limit)} گیگ" if limit else "نامحدود"
-            expire = ltr_text(to_shamsi(cfg.get("expire"))) if cfg.get("expire") else "—"
+            expire = to_shamsi(cfg.get("expire")) if cfg.get("expire") else "—"
             short_blocks.append(
                 f"{i}) <code>{username}</code>\n"
                 f"   {status} · {used}/{limit_txt} · تا {expire}"

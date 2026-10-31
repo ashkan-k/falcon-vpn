@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup
 
-from config import format_price, is_admin
+from config import format_price_fa, is_admin, to_fa_digits
 
 # برچسب دکمه‌های منوی اصلی
 BTN_BUY = "🛒 خرید اشتراک"
@@ -22,7 +22,6 @@ BTN_PAY_ONLINE = "💳 پرداخت آنلاین"
 BTN_PAY_CARD = "🏦 کارت به کارت"
 BTN_PAY_WALLET = "💰 پرداخت از کیف پول"
 BTN_CANCEL_ORDER = "❌ لغو سفارش"
-BTN_CANCEL_TICKET = "❌ انصراف از تیکت"
 BTN_RENEW = "🔄 تمدید اشتراک"
 
 # دکمه‌های ادمین
@@ -47,10 +46,20 @@ def main_menu_keyboard(user_id: int | None = None) -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(rows, resize_keyboard=True)
 
 
+def plan_button_label(plan: dict) -> str:
+    """برچسب دکمه پلن — دو خطی و خوانا."""
+    emoji = (plan.get("emoji") or "⚡").strip() or "⚡"
+    gb = to_fa_digits(int(plan.get("data_limit_gb") or 0))
+    price = format_price_fa(plan.get("price") or 0)
+    return f"{emoji} {gb} گیگابایت\n{price} تومان"
+
+
 def plans_keyboard(plans: dict) -> ReplyKeyboardMarkup:
+    labels = [plan_button_label(plan) for plan in plans.values()]
     rows = []
-    for plan in plans.values():
-        rows.append([f"{plan['emoji']} {plan['name']}"])
+    for i in range(0, len(labels), 2):
+        chunk = labels[i : i + 2]
+        rows.append(chunk)
     rows.append([BTN_BACK])
     return ReplyKeyboardMarkup(rows, resize_keyboard=True)
 
@@ -96,6 +105,9 @@ def plan_key_from_label(text: str, plans: dict) -> str | None:
     if not text:
         return None
     # اول برچسب کامل دکمه؛ وگرنه «۵ گیگ» داخل «۱۵ گیگ» اشتباه مچ می‌شود
+    for key, plan in plans.items():
+        if text == plan_button_label(plan):
+            return key
     for key, plan in plans.items():
         label = f"{plan.get('emoji', '')} {plan.get('name', '')}".strip()
         if text == label:

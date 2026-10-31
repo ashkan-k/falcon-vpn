@@ -33,20 +33,13 @@ def bytes_to_gb(b: int | float) -> float:
 
 
 def to_shamsi(dt: datetime | int | float | None) -> str:
-    """تبدیل تاریخ میلادی یا timestamp به شمسی (تاریخ سپس ساعت)."""
+    """تبدیل تاریخ میلادی یا timestamp به شمسی"""
     if dt is None:
         return "—"
     if isinstance(dt, (int, float)):
         dt = datetime.fromtimestamp(dt)
     jdt = jdatetime.datetime.fromgregorian(datetime=dt)
     return jdt.strftime("%Y/%m/%d %H:%M")
-
-
-def ltr_text(text: str) -> str:
-    """در پیام‌های RTL تلگرام، تاریخ/عدد را چپ‌به‌راست نگه می‌دارد."""
-    if not text or text == "—":
-        return text
-    return f"\u200E{text}\u200E"
 
 
 def normalize_subscription_url(raw: str, base_url: str) -> str | None:
@@ -128,9 +121,8 @@ def build_activation_message(
     marzban_username: str,
     direct_link: str | None,
     invoice_number: str | None = None,
-    is_renew: bool = False,
 ) -> str:
-    """متن پیام موفقیت خرید/تمدید؛ لینک vless آمادهٔ کپی در برنامه."""
+    """متن پیام موفقیت خرید؛ لینک vless آمادهٔ کپی در برنامه."""
     if direct_link:
         link_block = f"<code>{html.escape(direct_link, quote=False)}</code>"
     else:
@@ -139,9 +131,8 @@ def build_activation_message(
             "لطفاً با پشتیبانی تماس بگیرید تا لینک اختصاصی برایتان ارسال شود."
         )
 
-    title = "✅ <b>اشتراک شما تمدید شد!</b>" if is_renew else "✅ <b>اشتراک شما فعال شد!</b>"
     return (
-        f"{title}\n\n"
+        f"✅ <b>اشتراک شما فعال شد!</b>\n\n"
         f"📦 پلن: <b>{plan_name}</b>\n"
         f"📊 حجم: <b>{data_limit_gb} GB</b>\n"
         f"📅 مدت: <b>{days} روز</b>\n"

@@ -11,7 +11,6 @@ from config import format_price
 from utils.helpers import sanitize_config_name
 from utils.keyboard import (
     BTN_CANCEL_ORDER,
-    BTN_CANCEL_TICKET,
     BTN_NO_REFERRAL,
     BTN_PAY_CARD,
     BTN_PAY_ONLINE,
@@ -41,14 +40,11 @@ def clear_checkout_state(context: ContextTypes.DEFAULT_TYPE, *, keep_plan: bool 
         "awaiting_referral",
         "awaiting_discount",
         "awaiting_ticket",
-        "awaiting_renew_target",
         "discount",
         "config_name",
         "checkout_server",
         "checkout_referrer_id",
         "server_choices",
-        "renew_username",
-        "renew_choices",
         "order_id",
     ]
     if not keep_plan:
@@ -138,8 +134,7 @@ async def ask_referral_code(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         f"به کیف پول همان شخص واریز می‌شود "
         f"(مثلاً خرید ۳۵٬۰۰۰ تومانی ← حدود <b>{format_price(example)} تومان</b>).\n"
         "هر بار می‌توانید کد شخص دیگری را بزنید؛ پاداش فقط برای همان خرید است.\n"
-        "موجودی کیف پول صرفاً جهت خرید اشتراک VPN از طریق ربات قابل استفاده است "
-        "و امکان برداشت نقدی ندارد.\n\n"
+        "موجودی کیف پول فقط برای خرید VPN داخل ربات است و قابل برداشت نیست.\n\n"
         "اگر کد ندارید، «کد دعوت ندارم» را بزنید.",
         parse_mode="HTML",
         reply_markup=ReplyKeyboardMarkup(
@@ -209,7 +204,6 @@ async def finish_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE, se
 
     price = int(plan["price"])
     config_name = context.user_data.pop("config_name", None)
-    renew_username = (context.user_data.pop("renew_username", None) or "").strip() or None
     context.user_data.pop("discount", None)
     referral_user_id = context.user_data.pop("checkout_referrer_id", None)
     if referral_user_id:
@@ -231,7 +225,6 @@ async def finish_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE, se
         server_id=int(server["id"]) if server else None,
         config_name=config_name,
         referral_user_id=referral_user_id,
-        renew_username=renew_username,
     )
     context.user_data["order_id"] = order_id
     context.user_data["plan_key"] = plan["id"]
@@ -244,9 +237,7 @@ async def finish_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE, se
 
         ok = await activate_subscription(context, user_id, order_id)
         await update.message.reply_text(
-            ("اشتراک تمدید شد." if renew_username else "سفارش رایگان فعال شد.")
-            if ok
-            else "فعال‌سازی ناموفق بود.",
+            "سفارش رایگان فعال شد." if ok else "فعال‌سازی ناموفق بود.",
             reply_markup=main_menu_keyboard(user_id),
         )
         return
@@ -264,20 +255,9 @@ async def finish_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE, se
     location = ""
     if server:
         location = f"📍 لوکیشن: <b>{server.get('location') or server.get('name')}</b>\n"
-    if renew_username:
-        name_line = f"🔄 تمدید کانفیگ: <code>{renew_username}</code>\n"
-        title = "🧾 <b>فاکتور تمدید اشتراک</b>"
-        result_hint = "پس از پرداخت، همان کانفیگ تمدید می‌شود (حجم و مهلت طبق پلن)."
-    else:
-        name_line = (
-            f"🏷 نام کانفیگ: <code>falcon_{user_id}_{config_name}</code>\n"
-            if config_name
-            else ""
-        )
-        title = "🧾 <b>فاکتور خرید</b>"
-        result_hint = "پس از پرداخت، کانفیگ جدید ارسال می‌شود."
+    name_line = f"🏷 نام کانفیگ: <code>falcon_{user_id}_{config_name}</code>\n" if config_name else ""
     await update.message.reply_text(
-        f"{title}\n\n"
+        f"🧾 <b>فاکتور خرید</b>\n\n"
         f"📦 پلن: {plan.get('emoji', '')} <b>{plan['name']}</b>\n"
         f"📊 حجم: <b>{plan['data_limit_gb']} گیگابایت</b>\n"
         f"📅 مدت: <b>{plan['days']} روز</b>\n"
@@ -285,12 +265,11 @@ async def finish_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE, se
         f"💰 مبلغ قابل پرداخت: <b>{format_price(price)} تومان</b>\n"
         f"👛 موجودی کیف پول شما: <b>{format_price(wallet)} تومان</b>\n"
         f"🆔 شماره سفارش: <code>{order_id}</code>\n\n"
-        f"{result_hint}\n\n"
         f"<b>روش پرداخت را انتخاب کنید:</b>\n"
-        f"• <b>کیف پول</b>: اگر موجودی کافی باشد، همان لحظه اعمال می‌شود "
-        f"(موجودی صرفاً برای خرید داخل ربات است).\n"
+        f"• <b>کیف پول</b>: اگر موجودی کافی باشد، همان لحظه فعال می‌شود "
+        f"(موجودی فقط برای خرید داخل ربات است).\n"
         f"• <b>پرداخت آنلاین</b>: وارد فروشگاه می‌شوید، به درگاه فینوپال منتقل می‌شوید "
-        f"و بعد از پرداخت نتیجه همین‌جا اعلام می‌شود.\n"
+        f"و بعد از پرداخت کانفیگ همین‌جا ارسال می‌شود.\n"
         f"• <b>کارت به کارت</b>: واریز دستی و ارسال رسید برای تایید ادمین.",
         reply_markup=ReplyKeyboardMarkup(rows, resize_keyboard=True),
         parse_mode="HTML",
@@ -371,8 +350,7 @@ async def show_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             f"<code>{code}</code>\n\n"
             f"سیستم دعوت فعلاً غیرفعال است.\n"
             f"موجودی کیف پول: <b>{format_price(wallet)} تومان</b>\n"
-            f"این موجودی صرفاً جهت خرید اشتراک VPN از طریق ربات قابل استفاده است "
-            f"و امکان برداشت نقدی ندارد."
+            f"این موجودی فقط برای خرید VPN داخل ربات است و قابل برداشت نیست."
         )
     else:
         body = (
@@ -382,8 +360,7 @@ async def show_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             f"اگر در یک خرید کد شما را بزند، حدود <b>{percent}٪</b> همان خرید "
             f"به کیف پول شما اضافه می‌شود.\n\n"
             f"موجودی کیف پول: <b>{format_price(wallet)} تومان</b>\n"
-            f"این موجودی صرفاً جهت خرید اشتراک VPN از طریق ربات قابل استفاده است "
-            f"و امکان برداشت نقدی ندارد."
+            f"فقط برای خرید VPN داخل ربات — قابل برداشت نقدی نیست."
         )
     await update.message.reply_text(
         body,
@@ -396,48 +373,18 @@ show_reseller = show_wallet
 
 
 async def ask_ticket(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    # وضعیت خرید/رسید را قاطی نکند
-    for key in (
-        "awaiting_receipt",
-        "awaiting_receipt_order_id",
-        "awaiting_config_name",
-        "awaiting_server",
-        "awaiting_referral",
-        "awaiting_renew_target",
-    ):
-        context.user_data.pop(key, None)
     context.user_data["awaiting_ticket"] = True
     await update.message.reply_text(
-        "🎫 <b>ثبت تیکت پشتیبانی</b>\n\n"
-        "موضوع و جزئیات درخواستتان را در <b>یک پیام</b> بنویسید.\n"
-        "پاسخ از همین ربات برای شما ارسال می‌شود.",
-        parse_mode="HTML",
-        reply_markup=ReplyKeyboardMarkup(
-            [[BTN_CANCEL_TICKET]],
-            resize_keyboard=True,
-        ),
-    )
-
-
-async def cancel_ticket(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    context.user_data.pop("awaiting_ticket", None)
-    await update.message.reply_text(
-        "ثبت تیکت لغو شد.",
-        reply_markup=main_menu_keyboard(update.effective_user.id),
+        "متن تیکت را در یک پیام بفرستید.",
+        reply_markup=ReplyKeyboardMarkup([[BTN_CANCEL_ORDER]], resize_keyboard=True),
     )
 
 
 async def save_ticket(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     body = (update.message.text or "").strip()
     user_id = update.effective_user.id
-    if body in {BTN_CANCEL_TICKET, BTN_CANCEL_ORDER}:
-        await cancel_ticket(update, context)
-        return
     if len(body) < 3:
-        await update.message.reply_text(
-            "متن تیکت خیلی کوتاه است. لطفاً جزئیات بیشتری بنویسید.",
-            reply_markup=ReplyKeyboardMarkup([[BTN_CANCEL_TICKET]], resize_keyboard=True),
-        )
+        await update.message.reply_text("متن تیکت خیلی کوتاه است.")
         return
     ticket_id = await context.bot_data["db"].open_ticket(user_id, "پشتیبانی", body)
     context.user_data["awaiting_ticket"] = False

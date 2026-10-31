@@ -45,8 +45,7 @@ from .plan_defaults import (
     seed_default_plans,
     seed_default_settings,
 )
-from .jalali import format_jalali
-from .labels import payment_method_label, resolve_order_pay_method, status_label
+from .labels import resolve_order_pay_method
 from .referral import apply_referral_reward
 
 
@@ -490,21 +489,11 @@ def orders_list(request):
     return render(request, "panel/orders.html", ctx)
 
 
-def _excel_xml_escape(value) -> str:
-    text = "" if value is None else str(value)
-    return (
-        text.replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace('"', "&quot;")
-    )
-
-
 @staff_required
 def orders_export(request):
-    """خروجی اکسل فارسی سفارش‌ها (شمسی، جزئیات کامل)."""
+    """خروجی CSV سفارش‌ها بر اساس تب فعلی."""
     tab = (request.GET.get("tab") or "all").strip()
-    qs = Order.objects.all().order_by("-created_at")
+    qs = Order.objects.all()
     if tab == "paid":
         qs = qs.filter(status="paid")
     elif tab == "unpaid":
@@ -514,125 +503,25 @@ def orders_export(request):
     elif tab == "failed":
         qs = qs.filter(status__in=["failed", "cancelled"])
 
-    orders = list(qs[:5000])
-    _attach_order_pay_methods(orders)
-    user_ids = {o.user_id for o in orders}
-    users = {
-        u.user_id: u
-        for u in BotUser.objects.filter(user_id__in=user_ids)
-    }
-    plan_ids = {o.plan_name for o in orders if o.plan_name}
-    plans = {p.id: p for p in Plan.objects.filter(id__in=plan_ids)}
-    order_ids = [o.id for o in orders]
-    pay_refs: dict[int, str] = {}
-    if order_ids:
-        for payment in Payment.objects.filter(order_id__in=order_ids).order_by("id"):
-            if payment.reference_id and payment.order_id not in pay_refs:
-                pay_refs[payment.order_id] = payment.reference_id
-    skips = set(
-        AccountingSkip.objects.filter(order_id__in=order_ids).values_list("order_id", flat=True)
-    ) if order_ids else set()
-
-    headers = [
-        "ردیف",
-        "شماره سفارش",
-        "آیدی تلگرام",
-        "نام کاربر",
-        "یوزرنیم تلگرام",
-        "پلن",
-        "شناسه پلن",
-        "مبلغ (تومان)",
-        "روش پرداخت",
-        "وضعیت",
-        "نام کانفیگ",
-        "تمدید کانفیگ",
-        "کد دعوت سفارش",
-        "کد پیگیری پرداخت",
-        "رسید",
-        "یادداشت رسید",
-        "یادداشت ادمین",
-        "خارج از حسابداری",
-        "بازگشت وجه",
-        "تاریخ ثبت (شمسی)",
-        "ساعت ثبت",
-        "تاریخ بررسی (شمسی)",
-    ]
-
-    rows_xml = [
-        "<Row>"
-        + "".join(f'<Cell><Data ss:Type="String">{_excel_xml_escape(h)}</Data></Cell>' for h in headers)
-        + "</Row>"
-    ]
-    for idx, order in enumerate(orders, start=1):
-        user = users.get(order.user_id)
-        plan = plans.get(order.plan_name)
-        plan_title = (plan.name if plan else None) or order.plan_name or ""
-        method = getattr(order, "display_pay_method", None) or order.payment_method or ""
-        created = order.created_at
-        reviewed = order.reviewed_at
-        _fa = str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
-        created_date = (format_jalali(created, "date") if created else "").translate(_fa)
-        if created_date == "—":
-            created_date = ""
-        created_time = ""
-        if created:
-            local = timezone.localtime(created) if timezone.is_aware(created) else created
-            created_time = f"{local.hour:02d}:{local.minute:02d}"
-        reviewed_date = (format_jalali(reviewed, "datetime") if reviewed else "").translate(_fa)
-        if reviewed_date == "—":
-            reviewed_date = ""
-        values = [
-            idx,
-            order.id,
-            order.user_id,
-            (user.first_name if user else "") or "",
-            (user.username if user else "") or "",
-            plan_title,
-            order.plan_name or "",
-            int(order.amount or 0),
-            payment_method_label(method),
-            status_label(order.status or ""),
-            order.config_name or "",
-            order.renew_username or "",
-            order.referral_user_id or "",
-            pay_refs.get(order.id, ""),
-            "دارد" if order.receipt_file else "ندارد",
-            (order.receipt_note or "")[:200],
-            (order.admin_note or "")[:200],
-            "بله" if order.id in skips else "خیر",
-            "بله" if order.refunded else "خیر",
-            created_date,
-            created_time,
-            reviewed_date,
-        ]
-        cells = []
-        for value in values:
-            if isinstance(value, int):
-                cells.append(f'<Cell><Data ss:Type="Number">{value}</Data></Cell>')
-            else:
-                cells.append(
-                    f'<Cell><Data ss:Type="String">{_excel_xml_escape(value)}</Data></Cell>'
-                )
-        rows_xml.append("<Row>" + "".join(cells) + "</Row>")
-
-    xml = (
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<?mso-application progid="Excel.Sheet"?>\n'
-        '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" '
-        'xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n'
-        "<Styles>"
-        '<Style ss:ID="Header"><Font ss:Bold="1"/></Style>'
-        "</Styles>\n"
-        '<Worksheet ss:Name="سفارش‌ها">\n'
-        "<Table>\n"
-        + "\n".join(rows_xml)
-        + "\n</Table>\n</Worksheet>\n</Workbook>\n"
-    )
-    resp = HttpResponse(
-        xml.encode("utf-8"),
-        content_type="application/vnd.ms-excel; charset=utf-8",
-    )
-    resp["Content-Disposition"] = f'attachment; filename="orders_{tab}.xls"'
+    lines = ["id,user_id,plan_name,amount,payment_method,status,receipt_file,created_at"]
+    for o in qs[:5000]:
+        created = o.created_at.isoformat(sep=" ") if o.created_at else ""
+        lines.append(
+            ",".join(
+                [
+                    str(o.id),
+                    str(o.user_id),
+                    f'"{(o.plan_name or "").replace(chr(34), "")}"',
+                    str(o.amount),
+                    o.payment_method or "",
+                    o.status or "",
+                    o.receipt_file or "",
+                    created,
+                ]
+            )
+        )
+    resp = HttpResponse("\n".join(lines), content_type="text/csv; charset=utf-8")
+    resp["Content-Disposition"] = f'attachment; filename="orders_{tab}.csv"'
     return resp
 
 

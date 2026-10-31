@@ -73,11 +73,23 @@ RECEIPTS_DIR: Path = Path(
 RECEIPTS_DIR.mkdir(parents=True, exist_ok=True)
 
 
+_FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+
+
+def to_fa_digits(value: object) -> str:
+    return str(value).translate(_FA_DIGITS)
+
+
 def format_price(amount: int | float) -> str:
     try:
         return f"{int(amount):,}"
     except (TypeError, ValueError):
         return "0"
+
+
+def format_price_fa(amount: int | float) -> str:
+    """قیمت با جداکننده هزارگان و ارقام فارسی."""
+    return to_fa_digits(format_price(amount))
 
 
 def is_admin(user_id: int) -> bool:
