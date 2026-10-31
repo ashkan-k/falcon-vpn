@@ -60,6 +60,8 @@ class Order(models.Model):
     server_id = models.IntegerField(null=True, blank=True)
     reseller_user_id = models.BigIntegerField(null=True, blank=True)
     referral_user_id = models.BigIntegerField(null=True, blank=True)
+    config_name = models.CharField(max_length=64, null=True, blank=True)
+    renew_username = models.CharField(max_length=128, null=True, blank=True)
     refunded = models.BooleanField(default=False)
 
     class Meta:

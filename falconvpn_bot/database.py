@@ -145,6 +145,7 @@ class Database:
             "reseller_user_id": "ALTER TABLE orders ADD COLUMN reseller_user_id INTEGER",
             "referral_user_id": "ALTER TABLE orders ADD COLUMN referral_user_id INTEGER",
             "refunded": "ALTER TABLE orders ADD COLUMN refunded INTEGER DEFAULT 0",
+            "renew_username": "ALTER TABLE orders ADD COLUMN renew_username TEXT",
         }
         for col, ddl in alters.items():
             if col not in cols:
@@ -579,14 +580,16 @@ class Database:
         reseller_user_id: int | None = None,
         config_name: str | None = None,
         referral_user_id: int | None = None,
+        renew_username: str | None = None,
     ) -> int:
         return await self._execute(
             """
             INSERT INTO orders (
                 user_id, plan_name, amount, payment_method, status,
-                discount_code, server_id, reseller_user_id, config_name, referral_user_id
+                discount_code, server_id, reseller_user_id, config_name,
+                referral_user_id, renew_username
             )
-            VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)
             """,
             (
                 user_id,
@@ -598,6 +601,7 @@ class Database:
                 reseller_user_id,
                 config_name,
                 referral_user_id,
+                renew_username,
             ),
         )
 

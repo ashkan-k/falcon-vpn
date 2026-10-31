@@ -1,6 +1,7 @@
 """هشدار انقضا، حجم و سلامت سرویس‌ها. با تایمر systemd هر ده دقیقه اجرا می‌شود."""
 from __future__ import annotations
 
+import html
 import os
 import socket
 import subprocess
@@ -8,9 +9,59 @@ from datetime import datetime, timedelta
 
 from django.core.management.base import BaseCommand
 
+from panel.jalali import format_jalali
 from panel.models import AlertLog, BotUser
 from panel.services import client_for, ensure_panel_defaults, record_health
 from panel.views import _telegram_send
+
+_STATUS_FA = {
+    "active": "✅ فعال",
+    "disabled": "❌ غیرفعال",
+    "limited": "⚠️ حجم تمام‌شده",
+    "expired": "⏰ منقضی",
+    "on_hold": "⏸ معلق",
+}
+_FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+
+
+def _gb(value: int | float) -> str:
+    return f"{round(float(value) / (1024 ** 3), 2)}"
+
+
+def _fa_num(value) -> str:
+    return str(value).translate(_FA_DIGITS)
+
+
+def _volume_alert_text(data: dict) -> str:
+    username = (data.get("username") or "—").strip() or "—"
+    status = _STATUS_FA.get(str(data.get("status") or ""), data.get("status") or "نامشخص")
+    limit = int(data.get("data_limit") or 0)
+    used = int(data.get("used_traffic") or 0)
+    remain = max(0, limit - used)
+    percent = int((used * 100) / limit) if limit else 0
+    used_gb = _gb(used)
+    limit_gb = _gb(limit)
+    remain_gb = _gb(remain)
+
+    expire_raw = data.get("expire")
+    if expire_raw:
+        expire_dt = datetime.fromtimestamp(int(expire_raw))
+        expire_str = f"\u200E{format_jalali(expire_dt, 'datetime')}\u200E"
+    else:
+        expire_str = "—"
+
+    return (
+        "📊 <b>هشدار مصرف حجم</b>\n\n"
+        "بیش از <b>۸۰٪</b> حجم اشتراک فعال شما مصرف شده است.\n\n"
+        f"👤 کانفیگ: <code>{html.escape(username)}</code>\n"
+        f"🔰 وضعیت: <b>{status}</b>\n"
+        f"📥 مصرف‌شده: <b>{_fa_num(used_gb)}</b> از <b>{_fa_num(limit_gb)}</b> گیگ "
+        f"(<b>{_fa_num(percent)}٪</b>)\n"
+        f"📦 باقی‌مانده: <b>{_fa_num(remain_gb)}</b> گیگ\n"
+        f"📅 انقضا: <b>{expire_str}</b>\n\n"
+        "برای جلوگیری از قطع سرویس، از ربات وارد «داشبورد من» شوید و "
+        "<b>تمدید اشتراک</b> را بزنید."
+    )
 
 
 class Command(BaseCommand):
@@ -89,5 +140,5 @@ class Command(BaseCommand):
                 self._once(
                     int(user.user_id),
                     "volume",
-                    "📊 بیش از ۸۰٪ حجم اشتراک شما مصرف شده است.",
+                    _volume_alert_text(data),
                 )

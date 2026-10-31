@@ -20,10 +20,10 @@
 </div>
 
 <div class="tabs">
+  <a class="tab-item {% if range_key == 'all' %}active{% endif %}" href="?range=all">همه</a>
   <a class="tab-item {% if range_key == 'today' %}active{% endif %}" href="?range=today">امروز</a>
   <a class="tab-item {% if range_key == 'month' %}active{% endif %}" href="?range=month">این ماه</a>
   <a class="tab-item {% if range_key == 'prev' %}active{% endif %}" href="?range=prev">ماه قبل</a>
-  <a class="tab-item {% if range_key == 'all' %}active{% endif %}" href="?range=all">از ابتدا</a>
   <a class="tab-item {% if range_key == 'custom' %}active{% endif %}" href="?range=custom">بازه دلخواه</a>
 </div>
 
@@ -60,28 +60,28 @@
 {% endif %}
 
 <div class="card mb-24">
-  <div class="card-header"><span class="card-title">تسویه کل همکاری</span></div>
+  <div class="card-header"><span class="card-title">تسویه همکاری · {{ range_label }}</span></div>
   <div class="card-body">
-    <p class="text-muted">این مانده از اول کار است و با فیلتر تاریخ عوض نمی‌شود. کارت‌به‌کارت {{ lifetime_card|toman }} تومان، پرداخت آنلاین {{ lifetime_online|toman }} تومان، جمع نقدی {{ lifetime.cash|toman }} تومان، هزینه {{ lifetime.expenses|toman }} تومان، سود {{ lifetime.net|toman }} تومان.{% if lifetime_skipped_count %} {{ lifetime_skipped_count|fa }} سفارش به مبلغ {{ lifetime_skipped_amount|toman }} تومان خارج از حسابداری است.{% endif %}</p>
+    <p class="text-muted">اعداد این بخش مطابق فیلتر تاریخ بالای صفحه است. کارت‌به‌کارت {{ card|toman }} تومان، پرداخت آنلاین {{ online|toman }} تومان، جمع نقدی {{ period.cash|toman }} تومان، هزینه {{ period.expenses|toman }} تومان، سود {{ period.net|toman }} تومان.{% if skipped_count %} {{ skipped_count|fa }} سفارش به مبلغ {{ skipped_amount|toman }} تومان در این بازه خارج از حسابداری است.{% endif %}</p>
     <div class="partner-grid">
       <div class="partner-card">
         <div class="partner-name">{{ name_a }}</div>
-        <div class="partner-balance {% if lifetime.due_a < 0 %}negative{% endif %}">{{ lifetime.due_a|toman }} <small>تومان</small></div>
-        <div class="partner-meta">{% if lifetime.due_a < 0 %}بدهکار به صندوق{% else %}مانده قابل برداشت{% endif %}</div>
+        <div class="partner-balance {% if period.due_a < 0 %}negative{% endif %}">{{ period.due_a|toman }} <small>تومان</small></div>
+        <div class="partner-meta">{% if period.due_a < 0 %}بدهکار به صندوق{% else %}مانده قابل برداشت{% endif %}</div>
         <div class="partner-lines">
-          <span>سهم سود</span><strong>{{ lifetime.share_a|toman }}</strong>
-          <span>هزینه از جیب خودش</span><strong>{{ lifetime.paid_a|toman }}</strong>
-          <span>برداشت‌شده</span><strong>{{ lifetime.taken_a|toman }}</strong>
+          <span>سهم سود</span><strong>{{ period.share_a|toman }}</strong>
+          <span>هزینه از جیب خودش</span><strong>{{ period.paid_a|toman }}</strong>
+          <span>برداشت‌شده</span><strong>{{ period.taken_a|toman }}</strong>
         </div>
       </div>
       <div class="partner-card">
         <div class="partner-name">{{ name_b }}</div>
-        <div class="partner-balance {% if lifetime.due_b < 0 %}negative{% endif %}">{{ lifetime.due_b|toman }} <small>تومان</small></div>
-        <div class="partner-meta">{% if lifetime.due_b < 0 %}بدهکار به صندوق{% else %}مانده قابل برداشت{% endif %}</div>
+        <div class="partner-balance {% if period.due_b < 0 %}negative{% endif %}">{{ period.due_b|toman }} <small>تومان</small></div>
+        <div class="partner-meta">{% if period.due_b < 0 %}بدهکار به صندوق{% else %}مانده قابل برداشت{% endif %}</div>
         <div class="partner-lines">
-          <span>سهم سود</span><strong>{{ lifetime.share_b|toman }}</strong>
-          <span>هزینه از جیب خودش</span><strong>{{ lifetime.paid_b|toman }}</strong>
-          <span>برداشت‌شده</span><strong>{{ lifetime.taken_b|toman }}</strong>
+          <span>سهم سود</span><strong>{{ period.share_b|toman }}</strong>
+          <span>هزینه از جیب خودش</span><strong>{{ period.paid_b|toman }}</strong>
+          <span>برداشت‌شده</span><strong>{{ period.taken_b|toman }}</strong>
         </div>
       </div>
     </div>

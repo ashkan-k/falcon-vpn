@@ -22,6 +22,7 @@ BTN_PAY_ONLINE = "💳 پرداخت آنلاین"
 BTN_PAY_CARD = "🏦 کارت به کارت"
 BTN_PAY_WALLET = "💰 پرداخت از کیف پول"
 BTN_CANCEL_ORDER = "❌ لغو سفارش"
+BTN_CANCEL = "❌ انصراف"
 BTN_RENEW = "🔄 تمدید اشتراک"
 
 # دکمه‌های ادمین
@@ -79,6 +80,15 @@ def payment_keyboard(
         rows.append([BTN_PAY_CARD])
     rows.append([BTN_CANCEL_ORDER])
     return ReplyKeyboardMarkup(rows, resize_keyboard=True)
+
+
+def awaiting_receipt_keyboard() -> ReplyKeyboardMarkup:
+    """فقط لغو — وقتی ربات منتظر عکس/کد رسید کارت‌به‌کارت است."""
+    return ReplyKeyboardMarkup(
+        [[BTN_CANCEL_ORDER]],
+        resize_keyboard=True,
+        one_time_keyboard=False,
+    )
 
 
 def dashboard_keyboard() -> ReplyKeyboardMarkup:

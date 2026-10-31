@@ -32,14 +32,22 @@ def bytes_to_gb(b: int | float) -> float:
     return round(b / (1024 ** 3), 2)
 
 
+def ltr_mark(text: str) -> str:
+    """نگه‌داشتن ترتیب چپ‌به‌راست در متن RTL تلگرام (مثلاً تاریخ سپس ساعت)."""
+    value = (text or "").strip()
+    if not value or value == "—":
+        return value or "—"
+    return f"\u2066{value}\u2069"
+
+
 def to_shamsi(dt: datetime | int | float | None) -> str:
-    """تبدیل تاریخ میلادی یا timestamp به شمسی"""
+    """تبدیل تاریخ میلادی یا timestamp به شمسی (تاریخ سپس ساعت، LTR)."""
     if dt is None:
         return "—"
     if isinstance(dt, (int, float)):
         dt = datetime.fromtimestamp(dt)
     jdt = jdatetime.datetime.fromgregorian(datetime=dt)
-    return jdt.strftime("%Y/%m/%d %H:%M")
+    return ltr_mark(jdt.strftime("%Y/%m/%d %H:%M"))
 
 
 def normalize_subscription_url(raw: str, base_url: str) -> str | None:
@@ -131,13 +139,20 @@ def build_activation_message(
             "لطفاً با پشتیبانی تماس بگیرید تا لینک اختصاصی برایتان ارسال شود."
         )
 
+    invoice_block = ""
+    if invoice_number:
+        invoice_block = (
+            f"🧾 <b>شماره پیگیری سفارش:</b> <code>{html.escape(invoice_number)}</code>\n"
+            f"<i>این کد را برای پیگیری خرید یا پشتیبانی نگه دارید.</i>\n"
+        )
+
     return (
         f"✅ <b>اشتراک شما فعال شد!</b>\n\n"
         f"📦 پلن: <b>{plan_name}</b>\n"
         f"📊 حجم: <b>{data_limit_gb} GB</b>\n"
         f"📅 مدت: <b>{days} روز</b>\n"
         f"👤 یوزرنیم پنل: <code>{marzban_username}</code>\n"
-        + (f"🧾 فاکتور: <code>{html.escape(invoice_number)}</code>\n" if invoice_number else "")
+        + invoice_block
         + "\n"
         f"🔗 <b>لینک اتصال شما</b>\n"
         f"روی لینک بزنید تا کپی شود:\n"

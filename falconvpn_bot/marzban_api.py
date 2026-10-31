@@ -245,6 +245,49 @@ class MarzbanAPI:
             logger.error("خطا در تغییر کاربر Marzban: %s", exc)
             return None
 
+    async def renew_user(
+        self,
+        username: str,
+        data_limit_gb: int,
+        days: int,
+    ) -> Optional[dict]:
+        """تمدید همان کانفیگ: ریست مصرف، حجم پلن جدید، افزودن مدت به باقی‌مانده."""
+        existing = await self.get_user(username)
+        if not existing:
+            logger.error("renew_user: کاربر %s پیدا نشد", username)
+            return None
+
+        now = int(datetime.now().timestamp())
+        current_expire = int(existing.get("expire") or 0)
+        base = current_expire if current_expire > now else now
+        expire_ts = base + max(0, int(days)) * 86400
+        data_limit_bytes = int(data_limit_gb) * 1024 * 1024 * 1024
+
+        payload = {
+            "expire": expire_ts,
+            "data_limit": data_limit_bytes,
+            "status": "active",
+        }
+        try:
+            resp = await self._request("PUT", f"/api/user/{username}", json=payload)
+            if resp.status_code != 200:
+                logger.error(
+                    "renew_user ناموفق: status=%s body=%s",
+                    resp.status_code,
+                    resp.text,
+                )
+                return None
+        except Exception as exc:
+            logger.error("خطا در renew_user: %s", exc)
+            return None
+
+        await self.reset_user_traffic(username)
+        verified = await self.get_user(username)
+        if not verified:
+            logger.error("renew_user: verify برای %s ناموفق بود", username)
+            return None
+        return verified
+
     async def ensure_user(
         self,
         username: str,

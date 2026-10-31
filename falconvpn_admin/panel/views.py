@@ -491,9 +491,12 @@ def orders_list(request):
 
 @staff_required
 def orders_export(request):
-    """خروجی CSV سفارش‌ها بر اساس تب فعلی."""
+    """خروجی CSV فارسی سفارش‌ها (قابل باز شدن در اکسل) با تاریخ شمسی LTR."""
+    from .jalali import format_jalali
+    from .labels import payment_method_label, status_label
+
     tab = (request.GET.get("tab") or "all").strip()
-    qs = Order.objects.all()
+    qs = Order.objects.all().order_by("-id")
     if tab == "paid":
         qs = qs.filter(status="paid")
     elif tab == "unpaid":
@@ -503,24 +506,92 @@ def orders_export(request):
     elif tab == "failed":
         qs = qs.filter(status__in=["failed", "cancelled"])
 
-    lines = ["id,user_id,plan_name,amount,payment_method,status,receipt_file,created_at"]
-    for o in qs[:5000]:
-        created = o.created_at.isoformat(sep=" ") if o.created_at else ""
+    orders = list(qs[:5000])
+    _attach_order_pay_methods(orders)
+    user_ids = {o.user_id for o in orders}
+    users = {
+        u.user_id: u
+        for u in BotUser.objects.filter(user_id__in=user_ids)
+    }
+    plan_names = {p.id: p.name for p in Plan.objects.all()}
+
+    def csv_cell(value) -> str:
+        text = "" if value is None else str(value)
+        text = text.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+        if any(ch in text for ch in (',', '"', '\n')):
+            return '"' + text.replace('"', '""') + '"'
+        return text
+
+    headers = [
+        "شماره سفارش",
+        "آیدی تلگرام",
+        "نام کاربر",
+        "یوزرنیم تلگرام",
+        "پلن",
+        "شناسه پلن",
+        "مبلغ (تومان)",
+        "روش پرداخت",
+        "وضعیت",
+        "نام کانفیگ",
+        "تمدید کانفیگ",
+        "سرور",
+        "رسید",
+        "یادداشت رسید",
+        "یادداشت ادمین",
+        "تاریخ ثبت (شمسی)",
+        "ساعت ثبت",
+        "تاریخ بررسی (شمسی)",
+    ]
+    lines = [",".join(headers)]
+    for o in orders:
+        user = users.get(o.user_id)
+        created_j = format_jalali(o.created_at, "datetime") if o.created_at else ""
+        # اعداد غربی و LTR برای اکسل
+        created_j = (
+            created_j.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
+            if created_j
+            else ""
+        )
+        created_date = ""
+        created_time = ""
+        if created_j and " " in created_j:
+            created_date, created_time = created_j.split(" ", 1)
+        elif created_j:
+            created_date = created_j
+        reviewed_j = ""
+        if o.reviewed_at:
+            reviewed_j = format_jalali(o.reviewed_at, "datetime").translate(
+                str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
+            )
+        method = getattr(o, "display_pay_method", None) or o.payment_method or ""
         lines.append(
             ",".join(
                 [
-                    str(o.id),
-                    str(o.user_id),
-                    f'"{(o.plan_name or "").replace(chr(34), "")}"',
-                    str(o.amount),
-                    o.payment_method or "",
-                    o.status or "",
-                    o.receipt_file or "",
-                    created,
+                    csv_cell(o.id),
+                    csv_cell(o.user_id),
+                    csv_cell((user.first_name if user else "") or ""),
+                    csv_cell((user.username if user else "") or ""),
+                    csv_cell(plan_names.get(o.plan_name) or o.plan_display or o.plan_name),
+                    csv_cell(o.plan_name or ""),
+                    csv_cell(o.amount),
+                    csv_cell(payment_method_label(method)),
+                    csv_cell(status_label(o.status or "")),
+                    csv_cell(getattr(o, "config_name", None) or ""),
+                    csv_cell(getattr(o, "renew_username", None) or ""),
+                    csv_cell(o.server_id or ""),
+                    csv_cell("بله" if o.receipt_file else "خیر"),
+                    csv_cell(o.receipt_note or ""),
+                    csv_cell(o.admin_note or ""),
+                    csv_cell(f"\u200E{created_date}" if created_date else ""),
+                    csv_cell(f"\u200E{created_time}" if created_time else ""),
+                    csv_cell(f"\u200E{reviewed_j}" if reviewed_j else ""),
                 ]
             )
         )
-    resp = HttpResponse("\n".join(lines), content_type="text/csv; charset=utf-8")
+
+    # BOM برای باز شدن درست فارسی در Excel
+    body = "\ufeff" + "\n".join(lines)
+    resp = HttpResponse(body, content_type="text/csv; charset=utf-8")
     resp["Content-Disposition"] = f'attachment; filename="orders_{tab}.csv"'
     return resp
 
@@ -589,22 +660,35 @@ def order_mark_paid(request, order_id: int):
             messages.error(request, "تنظیمات Marzban در .env پنل کامل نیست.")
             return redirect("panel:order_detail", order_id=order_id)
 
-        # برای هر سفارش، یک یوزر جدید در Marzban ساخته می‌شود
+        renew_username = (getattr(order, "renew_username", None) or "").strip()
         marzban_username = None
         result = None
-        for _ in range(5):
-            marzban_username = generate_marzban_username(order.user_id)
-            result = mz.create_user(
+        if renew_username:
+            marzban_username = renew_username
+            result = mz.renew_user(
                 marzban_username, plan["data_limit_gb"], plan["days"]
             )
-            if result and mz.get_user(marzban_username):
-                break
-        if not result:
-            messages.error(
-                request,
-                "ساخت کاربر جدید در Marzban ناموفق بود. سفارش تایید نشد.",
-            )
-            return redirect("panel:order_detail", order_id=order_id)
+            if not result:
+                messages.error(
+                    request,
+                    f"تمدید کانفیگ {renew_username} در Marzban ناموفق بود. سفارش تایید نشد.",
+                )
+                return redirect("panel:order_detail", order_id=order_id)
+        else:
+            # برای هر سفارش خرید جدید، یک یوزر تازه در Marzban ساخته می‌شود
+            for _ in range(5):
+                marzban_username = generate_marzban_username(order.user_id)
+                result = mz.create_user(
+                    marzban_username, plan["data_limit_gb"], plan["days"]
+                )
+                if result and mz.get_user(marzban_username):
+                    break
+            if not result:
+                messages.error(
+                    request,
+                    "ساخت کاربر جدید در Marzban ناموفق بود. سفارش تایید نشد.",
+                )
+                return redirect("panel:order_detail", order_id=order_id)
 
         if bot_user:
             bot_user.marzban_username = marzban_username

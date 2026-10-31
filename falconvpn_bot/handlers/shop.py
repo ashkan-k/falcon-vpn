@@ -13,6 +13,7 @@ from utils.keyboard import (
     BTN_CANCEL_ORDER,
     BTN_PAY_CARD,
     BTN_PAY_ONLINE,
+    awaiting_receipt_keyboard,
     main_menu_keyboard,
     payment_keyboard,
     plan_key_from_label,
@@ -53,7 +54,22 @@ def _pay_kb(settings: dict):
 
 
 async def show_plans(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """نمایش لیست پلن‌ها"""
+    """نمایش لیست پلن‌ها (خرید جدید)."""
+    context.user_data.pop("renew_username", None)
+    context.user_data.pop("awaiting_renew_pick", None)
+    context.user_data.pop("awaiting_renew_plan", None)
+    context.user_data.pop("renew_choices", None)
+    context.user_data["checkout_mode"] = "buy"
+    await _show_plan_picker(update, context, mode="buy")
+
+
+async def _show_plan_picker(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    *,
+    mode: str = "buy",
+    renew_username: str | None = None,
+) -> None:
     # اگر وسط ارسال رسید بوده و برگشته، دیگر رسید را به سفارش قبلی وصل نکن
     context.user_data.pop("awaiting_receipt", None)
     context.user_data.pop("awaiting_receipt_order_id", None)
@@ -82,23 +98,51 @@ async def show_plans(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         )
         return
 
-    lines = [
-        "🛒 <b>انتخاب پلن اشتراک FalconVPN</b>",
-        "",
-        "✨ تمام پلن‌ها با <b>کاربر نامحدود</b> ارائه می‌شن؛ "
-        "یعنی می‌تونید روی چند دستگاه به‌صورت همزمان متصل بشید.",
-        "",
-    ]
-    for plan in plans.values():
-        lines.append(
-            f"{plan['emoji']} <b>{plan['name']}</b> — {format_price_fa(plan['price'])} تومان"
-        )
-    lines.extend(
-        [
+    is_renew = mode == "renew"
+    if is_renew:
+        context.user_data["checkout_mode"] = "renew"
+        context.user_data["awaiting_renew_plan"] = True
+        if renew_username:
+            context.user_data["renew_username"] = renew_username
+        username = (context.user_data.get("renew_username") or renew_username or "").strip()
+        lines = [
+            "🔄 <b>تمدید همان کانفیگ</b>",
             "",
-            "👇 یکی از پلن‌های زیر را از منوی پایین انتخاب کنید.",
+            "این مرحله <b>خرید کانفیگ جدید نیست</b>.",
+            "پس از پرداخت، همین کانفیگ تمدید می‌شود "
+            "(مصرف ریست می‌شود و حجم/مدت پلن انتخابی اعمال می‌گردد).",
+            "",
+            f"👤 کانفیگ انتخاب‌شده:\n<code>{username}</code>",
+            "",
+            "<b>پلن تمدید را انتخاب کنید:</b>",
+            "",
         ]
-    )
+        for plan in plans.values():
+            lines.append(
+                f"{plan['emoji']} <b>{plan['name']}</b> — "
+                f"{format_price_fa(plan['price'])} تومان"
+            )
+            lines.append("")  # فاصله ملایم بین آیتم‌ها
+        lines.append("👇 از دکمه‌های پایین، پلن تمدید را بزنید.")
+    else:
+        context.user_data["awaiting_renew_plan"] = False
+        lines = [
+            "🛒 <b>خرید اشتراک جدید</b>",
+            "",
+            "✨ تمام پلن‌ها با <b>کاربر نامحدود</b> ارائه می‌شوند؛ "
+            "یعنی می‌توانید روی چند دستگاه همزمان وصل شوید.",
+            "",
+            "<b>پلن موردنظر را انتخاب کنید:</b>",
+            "",
+        ]
+        for plan in plans.values():
+            lines.append(
+                f"{plan['emoji']} <b>{plan['name']}</b> — "
+                f"{format_price_fa(plan['price'])} تومان"
+            )
+            lines.append("")  # فاصله ملایم بین آیتم‌ها
+        lines.append("👇 یکی از پلن‌ها را از منوی کیبورد انتخاب کنید.")
+
     await update.message.reply_text(
         "\n".join(lines),
         reply_markup=plans_keyboard(plans),
@@ -106,11 +150,104 @@ async def show_plans(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     )
 
 
+async def start_renew(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """شروع تمدید: انتخاب کانفیگ (در صورت چندتایی) سپس پلن."""
+    from telegram import ReplyKeyboardMarkup
+
+    from handlers.commerce import clear_checkout_state
+    from utils.keyboard import BTN_BACK, BTN_BUY
+
+    clear_checkout_state(context)
+    user_id = update.effective_user.id
+    marzban = context.bot_data["marzban"]
+    configs = await marzban.users_for_telegram(user_id)
+    if not configs:
+        bot_user = await context.bot_data["db"].get_user(user_id)
+        stored = (bot_user or {}).get("marzban_username")
+        if stored:
+            one = await marzban.get_user(stored)
+            if one:
+                configs = [one]
+
+    if not configs:
+        await update.message.reply_text(
+            "🔄 <b>تمدید اشتراک</b>\n\n"
+            "کانفیگ فعالی برای تمدید پیدا نشد.\n"
+            "ابتدا از «خرید اشتراک» یک کانفیگ تهیه کنید.",
+            parse_mode="HTML",
+            reply_markup=ReplyKeyboardMarkup([[BTN_BUY], [BTN_BACK]], resize_keyboard=True),
+        )
+        return
+
+    if len(configs) == 1:
+        username = str(configs[0].get("username") or "").strip()
+        context.user_data["renew_username"] = username
+        context.user_data["checkout_mode"] = "renew"
+        await _show_plan_picker(
+            update, context, mode="renew", renew_username=username
+        )
+        return
+
+    choices = {}
+    rows = []
+    for cfg in configs:
+        username = str(cfg.get("username") or "").strip()
+        if not username:
+            continue
+        label = f"👤 {username}"
+        choices[label] = username
+        rows.append([label])
+    if not choices:
+        await update.message.reply_text(
+            "کانفیگ معتبری برای تمدید پیدا نشد.",
+            reply_markup=main_menu_keyboard(user_id),
+        )
+        return
+    rows.append([BTN_BACK])
+    context.user_data["awaiting_renew_pick"] = True
+    context.user_data["renew_choices"] = choices
+    context.user_data["checkout_mode"] = "renew"
+    await update.message.reply_text(
+        "🔄 <b>تمدید اشتراک</b>\n\n"
+        "چند کانفیگ دارید.\n"
+        "ابتدا کانفیگی که می‌خواهید <b>همان را تمدید کنید</b> انتخاب کنید "
+        "(کانفیگ جدید ساخته نمی‌شود):",
+        parse_mode="HTML",
+        reply_markup=ReplyKeyboardMarkup(rows, resize_keyboard=True),
+    )
+
+
+async def handle_renew_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    label = (update.message.text or "").strip()
+    username = (context.user_data.get("renew_choices") or {}).get(label)
+    if not username:
+        await update.message.reply_text("این کانفیگ در لیست نیست.")
+        return
+    context.user_data["awaiting_renew_pick"] = False
+    context.user_data["renew_username"] = username
+    context.user_data["checkout_mode"] = "renew"
+    await _show_plan_picker(
+        update, context, mode="renew", renew_username=username
+    )
+
+
 async def select_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """انتخاب پلن و نمایش فاکتور"""
     settings = await _bot_settings(context)
+    renew_username = (context.user_data.get("renew_username") or "").strip()
+    is_renew = bool(
+        renew_username
+        or context.user_data.get("checkout_mode") == "renew"
+        or context.user_data.get("awaiting_renew_plan")
+    )
+
     if not _is_on(settings, "shop_enabled", True) or _is_on(settings, "maintenance_mode", False):
-        await show_plans(update, context)
+        if is_renew and renew_username:
+            await _show_plan_picker(
+                update, context, mode="renew", renew_username=renew_username
+            )
+        else:
+            await show_plans(update, context)
         return
 
     plans = await _active_plans(context)
@@ -130,6 +267,25 @@ async def select_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             "⚠️ در حال حاضر هیچ روش پرداختی فعال نیست.\nلطفاً با پشتیبانی تماس بگیرید.",
             reply_markup=main_menu_keyboard(user_id),
         )
+        return
+
+    if is_renew:
+        from handlers.commerce import ask_referral_code, clear_checkout_state
+
+        if not renew_username:
+            await update.message.reply_text(
+                "کانفیگ تمدیدی مشخص نیست. دوباره «تمدید اشتراک» را بزنید.",
+                reply_markup=main_menu_keyboard(user_id),
+            )
+            return
+        # تمدید: بدون نام کانفیگ جدید؛ همان یوزرنیم حفظ می‌شود
+        clear_checkout_state(context, keep_plan=False)
+        context.user_data["plan_key"] = plan_key
+        context.user_data["renew_username"] = renew_username
+        context.user_data["checkout_mode"] = "renew"
+        context.user_data["awaiting_renew_plan"] = False
+        context.user_data["checkout_server"] = None
+        await ask_referral_code(update, context)
         return
 
     from handlers.commerce import ask_config_name
@@ -311,13 +467,14 @@ async def pay_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         f"💰 مبلغ: <b>{format_price(amount)} تومان</b>\n"
         f"🆔 سفارش: <code>{order_id}</code>\n\n"
         f"⚠️ مبلغ را دقیقاً همین عدد واریز کنید.\n"
-        f"بعد از واریز، عکس رسید یا شماره پیگیری را بفرستید.\n"
-        f"پس از تایید ادمین، اشتراک فعال می‌شود."
+        f"بعد از واریز، <b>عکس رسید</b> یا <b>شماره پیگیری</b> را همین‌جا بفرستید.\n"
+        f"پس از تایید ادمین، اشتراک فعال می‌شود.\n\n"
+        f"برای انصراف، «لغو سفارش» را بزنید."
     )
     await update.message.reply_text(
         text,
         parse_mode="HTML",
-        reply_markup=main_menu_keyboard(update.effective_user.id),
+        reply_markup=awaiting_receipt_keyboard(),
     )
 
 
@@ -468,18 +625,31 @@ async def activate_subscription(
         return False
 
     marzban, temporary = await marzban_for_order(context, order)
+    renew_username = (order.get("renew_username") or "").strip()
+    is_renew = bool(renew_username)
     config_name = (order.get("config_name") or "").strip() or None
-    marzban_username, result = await marzban.create_fresh_user(
-        user_id,
-        plan["data_limit_gb"],
-        plan["days"],
-        name=config_name,
-    )
+
+    if is_renew:
+        marzban_username = renew_username
+        result = await marzban.renew_user(
+            marzban_username,
+            plan["data_limit_gb"],
+            plan["days"],
+        )
+    else:
+        marzban_username, result = await marzban.create_fresh_user(
+            user_id,
+            plan["data_limit_gb"],
+            plan["days"],
+            name=config_name,
+        )
+
     if not result:
         if temporary:
             await marzban.close()
         logger.error(
-            "فعال‌سازی Marzban ناموفق — user=%s order=%s username=%s",
+            "%s Marzban ناموفق — user=%s order=%s username=%s",
+            "تمدید" if is_renew else "فعال‌سازی",
             user_id,
             order_id,
             marzban_username,
@@ -504,8 +674,8 @@ async def activate_subscription(
                         f"(مبلغ خرید: <b>{format_price(order_amount)} تومان</b>).\n"
                         f"سهم شما: <b>{reward['percent']}٪</b> = "
                         f"<b>{format_price(reward['amount'])} تومان</b>\n"
-                        f"این مبلغ به کیف پولتان اضافه شد و فقط برای خرید VPN "
-                        f"داخل ربات قابل استفاده است (قابل برداشت نیست)."
+                        f"این مبلغ به کیف پولتان اضافه شد؛ صرفاً برای خرید VPN "
+                        f"داخل ربات قابل استفاده است و امکان برداشت نقدی ندارد."
                     ),
                     parse_mode="HTML",
                 )
@@ -531,14 +701,44 @@ async def activate_subscription(
         invoice = await db.ensure_invoice(order_id)
     except Exception:
         logger.warning("صدور فاکتور برای سفارش %s ناموفق بود", order_id)
-    text = build_activation_message(
-        plan_name=plan["name"],
-        data_limit_gb=plan["data_limit_gb"],
-        days=plan["days"],
-        marzban_username=marzban_username,
-        direct_link=direct_link,
-        invoice_number=invoice or None,
-    )
+
+    if is_renew:
+        if direct_link:
+            import html as html_mod
+
+            link_block = f"<code>{html_mod.escape(direct_link, quote=False)}</code>"
+        else:
+            link_block = (
+                "⚠️ لینک اتصال از سرور دریافت نشد.\n"
+                "لطفاً با پشتیبانی تماس بگیرید."
+            )
+        invoice_block = ""
+        if invoice:
+            invoice_block = (
+                f"🧾 <b>شماره پیگیری سفارش:</b> <code>{invoice}</code>\n"
+                f"<i>این کد را برای پیگیری تمدید یا پشتیبانی نگه دارید.</i>\n"
+            )
+        text = (
+            f"✅ <b>اشتراک شما تمدید شد!</b>\n\n"
+            f"📦 پلن: <b>{plan['name']}</b>\n"
+            f"📊 حجم: <b>{plan['data_limit_gb']} GB</b>\n"
+            f"📅 مدت افزوده‌شده: <b>{plan['days']} روز</b>\n"
+            f"👤 کانفیگ: <code>{marzban_username}</code>\n"
+            + invoice_block
+            + "\n"
+            f"مصرف قبلی ریست شد و حجم/مدت پلن جدید روی همین کانفیگ اعمال گردید.\n\n"
+            f"🔗 <b>لینک اتصال</b>\n{link_block}\n\n"
+            f"🦅 با تشکر از انتخاب شما — Falcon VPN"
+        )
+    else:
+        text = build_activation_message(
+            plan_name=plan["name"],
+            data_limit_gb=plan["data_limit_gb"],
+            days=plan["days"],
+            marzban_username=marzban_username,
+            direct_link=direct_link,
+            invoice_number=invoice or None,
+        )
     try:
         await context.bot.send_message(
             chat_id=user_id,
@@ -549,4 +749,9 @@ async def activate_subscription(
     except Exception as exc:
         logger.warning("ارسال پیام فعال‌سازی ناموفق: %s", exc)
 
+    try:
+        context.user_data.pop("renew_username", None)
+        context.user_data.pop("checkout_mode", None)
+    except Exception:
+        pass
     return True

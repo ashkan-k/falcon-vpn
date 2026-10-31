@@ -257,6 +257,25 @@ class SyncMarzban:
             logger.error("modify_user error: %s", exc)
             return None
 
+    def renew_user(self, username: str, data_limit_gb: int, days: int) -> Optional[dict]:
+        """تمدید همان کانفیگ: حجم پلن جدید + افزودن مدت به باقی‌مانده + ریست مصرف."""
+        user = self.get_user(username)
+        if not user:
+            return None
+        now = int(datetime.now().timestamp())
+        current_expire = int(user.get("expire") or 0)
+        base = current_expire if current_expire > now else now
+        result = self.update_user(
+            username,
+            expire=base + max(0, int(days)) * 86400,
+            data_limit=int(data_limit_gb) * 1024 * 1024 * 1024,
+            status="active",
+        )
+        if not result:
+            return None
+        self.reset_traffic(username)
+        return self.get_user(username) or result
+
     def ensure_user(self, username: str, data_limit_gb: int, days: int) -> Optional[dict]:
         existing = self.get_user(username)
         if existing:

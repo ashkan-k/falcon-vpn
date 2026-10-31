@@ -148,14 +148,19 @@ def client_for(server: VpnServer | None = None) -> SyncMarzban:
 
 
 def link_message(plan_name: str, data_gb, days, marzban_username: str, direct_link: str, invoice: str = "") -> str:
-    invoice_line = f"🧾 فاکتور: <code>{html.escape(invoice)}</code>\n" if invoice else ""
+    invoice_block = ""
+    if invoice:
+        invoice_block = (
+            f"🧾 <b>شماره پیگیری سفارش:</b> <code>{html.escape(invoice)}</code>\n"
+            f"<i>این کد را برای پیگیری خرید یا پشتیبانی نگه دارید.</i>\n"
+        )
     return (
         f"✅ <b>اشتراک شما فعال شد!</b>\n\n"
         f"📦 پلن: <b>{html.escape(plan_name)}</b>\n"
         f"📊 حجم: <b>{data_gb} GB</b>\n"
         f"📅 مدت: <b>{days} روز</b>\n"
         f"👤 یوزرنیم پنل: <code>{html.escape(marzban_username)}</code>\n"
-        f"{invoice_line}\n"
+        f"{invoice_block}\n"
         f"🔗 <b>لینک اتصال شما</b>\n"
         f"روی لینک بزنید تا کپی شود:\n"
         f"<code>{html.escape(direct_link, quote=False)}</code>\n\n"

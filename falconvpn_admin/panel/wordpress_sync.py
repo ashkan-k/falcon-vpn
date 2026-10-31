@@ -139,6 +139,16 @@ def _create_vpn(order: Order, plan: dict) -> tuple[str | None, str | None, str]:
     if not client.configured:
         return None, None, "تنظیمات Marzban در پنل کامل نیست."
 
+    renew_username = (getattr(order, "renew_username", None) or "").strip()
+    if renew_username:
+        result = client.renew_user(
+            renew_username, plan["data_limit_gb"], plan["days"]
+        )
+        if not result:
+            return None, None, f"تمدید کانفیگ {renew_username} در سرور ناموفق بود."
+        link = direct_from_result(result, client, renew_username) or ""
+        return renew_username, link, ""
+
     base = _config_name(order.id)
     username = None
     result = None
