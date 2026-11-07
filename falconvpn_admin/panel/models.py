@@ -364,10 +364,11 @@ class AlertLog(models.Model):
     user_id = models.BigIntegerField()
     kind = models.CharField(max_length=32)
     sent_on = models.CharField(max_length=10)
+    cycle_key = models.CharField(max_length=64, blank=True, default="")
 
     class Meta:
         db_table = "panel_alertlog"
-        unique_together = ("user_id", "kind", "sent_on")
+        unique_together = ("user_id", "kind", "cycle_key", "sent_on")
 
 
 class AccountingExpense(models.Model):

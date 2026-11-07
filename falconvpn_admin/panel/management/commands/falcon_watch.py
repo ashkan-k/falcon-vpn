@@ -23,6 +23,10 @@ _STATUS_FA = {
 }
 _FA_DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 
+# سقف دو هشدار برای هر دورهٔ اشتراک: یک بار در ۸۰٪ و یک بار در ۹۰٪.
+VOLUME_TIERS = ((80, "volume_80"), (90, "volume_90"))
+VOLUME_FULL_KIND = "volume_full"
+
 
 def _gb(value: int | float) -> str:
     return f"{round(float(value) / (1024 ** 3), 2)}"
@@ -32,16 +36,45 @@ def _fa_num(value) -> str:
     return str(value).translate(_FA_DIGITS)
 
 
-def _volume_alert_text(data: dict) -> str:
-    username = (data.get("username") or "—").strip() or "—"
+def _limit_bytes(data: dict) -> int:
+    return int(data.get("data_limit") or 0)
+
+
+def _used_bytes(data: dict) -> int:
+    return int(data.get("used_traffic") or 0)
+
+
+def volume_percent(data: dict) -> float:
+    limit = _limit_bytes(data)
+    if not limit:
+        return 0.0
+    return _used_bytes(data) * 100 / limit
+
+
+def is_volume_exhausted(data: dict) -> bool:
+    """حجم تمام‌شده: یا Marzban وضعیت را limited کرده یا مصرف به سقف رسیده است."""
+    if str(data.get("status") or "") == "limited":
+        return True
+    limit = _limit_bytes(data)
+    return bool(limit) and _used_bytes(data) >= limit
+
+
+def volume_cycle_key(data: dict) -> str:
+    """شناسهٔ دورهٔ اشتراک؛ با تمدید یا تغییر حجم، کلید عوض می‌شود و شمارش از نو آغاز می‌شود."""
+    return f"{_limit_bytes(data)}:{int(data.get('expire') or 0)}"
+
+
+def _user_line(data: dict) -> str:
+    username = html.escape((data.get("username") or "—").strip() or "—")
+    return f"👤 کانفیگ: <code>{username}</code>"
+
+
+def _volume_alert_text(data: dict, threshold: int = 80) -> str:
     status = _STATUS_FA.get(str(data.get("status") or ""), data.get("status") or "نامشخص")
-    limit = int(data.get("data_limit") or 0)
-    used = int(data.get("used_traffic") or 0)
+    limit = _limit_bytes(data)
+    used = _used_bytes(data)
     remain = max(0, limit - used)
-    percent = int((used * 100) / limit) if limit else 0
-    used_gb = _gb(used)
-    limit_gb = _gb(limit)
-    remain_gb = _gb(remain)
+    percent = int(round(volume_percent(data)))
 
     expire_raw = data.get("expire")
     if expire_raw:
@@ -52,16 +85,74 @@ def _volume_alert_text(data: dict) -> str:
 
     return (
         "📊 <b>هشدار مصرف حجم</b>\n\n"
-        "بیش از <b>۸۰٪</b> حجم اشتراک فعال شما مصرف شده است.\n\n"
-        f"👤 کانفیگ: <code>{html.escape(username)}</code>\n"
+        f"بیش از <b>{_fa_num(threshold)}٪</b> حجم اشتراک فعال شما مصرف شده است.\n\n"
+        f"{_user_line(data)}\n"
         f"🔰 وضعیت: <b>{status}</b>\n"
-        f"📥 مصرف‌شده: <b>{_fa_num(used_gb)}</b> از <b>{_fa_num(limit_gb)}</b> گیگ "
+        f"📥 مصرف‌شده: <b>{_fa_num(_gb(used))}</b> از <b>{_fa_num(_gb(limit))}</b> گیگ "
         f"(<b>{_fa_num(percent)}٪</b>)\n"
-        f"📦 باقی‌مانده: <b>{_fa_num(remain_gb)}</b> گیگ\n"
+        f"📦 باقی‌مانده: <b>{_fa_num(_gb(remain))}</b> گیگ\n"
         f"📅 انقضا: <b>{expire_str}</b>\n\n"
         "برای جلوگیری از قطع سرویس، از ربات وارد «داشبورد من» شوید و "
         "<b>تمدید اشتراک</b> را بزنید."
     )
+
+
+def _volume_exhausted_text(data: dict) -> str:
+    limit = _limit_bytes(data)
+    used = _used_bytes(data)
+
+    expire_raw = data.get("expire")
+    if expire_raw:
+        expire_dt = datetime.fromtimestamp(int(expire_raw))
+        expire_str = f"\u200E{format_jalali(expire_dt, 'datetime')}\u200E"
+    else:
+        expire_str = "—"
+
+    return (
+        "⛔️ <b>حجم شما به اتمام رسیده است</b>\n\n"
+        f"{_user_line(data)}\n"
+        f"📥 مصرف‌شده: <b>{_fa_num(_gb(used))}</b> از <b>{_fa_num(_gb(limit))}</b> گیگ\n"
+        f"📦 باقی‌مانده: <b>{_fa_num(0)}</b> گیگ\n"
+        f"📅 انقضا: <b>{expire_str}</b>\n\n"
+        "برای ادامهٔ سرویس، از ربات وارد «داشبورد من» شوید و "
+        "<b>تمدید اشتراک</b> را بزنید."
+    )
+
+
+def _send_once(user_id: int, kind: str, cycle_key: str, text: str) -> bool:
+    """یک بار برای هر (کاربر، نوع، دوره) پیام می‌فرستد و همان بار را ثبت می‌کند."""
+    if AlertLog.objects.filter(
+        user_id=user_id, kind=kind, cycle_key=cycle_key
+    ).exists():
+        return False
+    if not _telegram_send(user_id, text):
+        return False
+    AlertLog.objects.get_or_create(
+        user_id=user_id,
+        kind=kind,
+        cycle_key=cycle_key,
+        defaults={"sent_on": datetime.now().strftime("%Y-%m-%d")},
+    )
+    return True
+
+
+def send_volume_alerts(user_id: int, data: dict) -> list[str]:
+    """منطق هشدار حجم. لیست نوع پیام‌های ارسال‌شده در این اجرا را برمی‌گرداند."""
+    if not _limit_bytes(data):
+        return []
+    cycle = volume_cycle_key(data)
+    if is_volume_exhausted(data):
+        if _send_once(user_id, VOLUME_FULL_KIND, cycle, _volume_exhausted_text(data)):
+            return [VOLUME_FULL_KIND]
+        return []
+    percent = volume_percent(data)
+    for threshold, kind in VOLUME_TIERS:
+        if percent < threshold:
+            break
+        # در هر اجرا حداکثر یک پیام حجم می‌رود؛ هشدار بعدی به اجرای بعد می‌ماند
+        if _send_once(user_id, kind, cycle, _volume_alert_text(data, threshold)):
+            return [kind]
+    return []
 
 
 class Command(BaseCommand):
@@ -75,10 +166,7 @@ class Command(BaseCommand):
 
     def _once(self, user_id: int, kind: str, text: str) -> None:
         today = datetime.now().strftime("%Y-%m-%d")
-        if AlertLog.objects.filter(user_id=user_id, kind=kind, sent_on=today).exists():
-            return
-        if _telegram_send(user_id, text):
-            AlertLog.objects.get_or_create(user_id=user_id, kind=kind, sent_on=today)
+        _send_once(user_id, kind, f"day:{today}", text)
 
     def _admins(self) -> list[int]:
         raw = os.getenv("ALERT_ADMIN_IDS", "")
@@ -134,11 +222,4 @@ class Command(BaseCommand):
                         "expire",
                         f"⏳ اشتراک شما تا {exp.isoformat()} تمام می‌شود. برای تمدید از ربات خرید کنید.",
                     )
-            limit = int(data.get("data_limit") or 0)
-            used = int(data.get("used_traffic") or 0)
-            if limit and used / limit >= 0.8:
-                self._once(
-                    int(user.user_id),
-                    "volume",
-                    _volume_alert_text(data),
-                )
+            send_volume_alerts(int(user.user_id), data)
