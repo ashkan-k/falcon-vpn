@@ -143,6 +143,68 @@ def _telegram_send(chat_id: int, text: str) -> bool:
         return False
 
 
+def _telegram_send_photo(chat_id: int, photo_bytes: bytes, caption: str = "") -> bool:
+    token = settings.BOT_TOKEN
+    if not token or not photo_bytes:
+        return False
+    try:
+        import uuid
+
+        boundary = f"----FalconBoundary{uuid.uuid4().hex}"
+        parts: list[bytes] = []
+
+        def add_field(name: str, value: str) -> None:
+            parts.append(
+                (
+                    f"--{boundary}\r\n"
+                    f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
+                    f"{value}\r\n"
+                ).encode("utf-8")
+            )
+
+        add_field("chat_id", str(int(chat_id)))
+        if caption:
+            add_field("caption", caption[:1024])
+            add_field("parse_mode", "HTML")
+        parts.append(
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="photo"; filename="falcon-config-qr.png"\r\n'
+                f"Content-Type: image/png\r\n\r\n"
+            ).encode("utf-8")
+        )
+        parts.append(photo_bytes)
+        parts.append(f"\r\n--{boundary}--\r\n".encode("utf-8"))
+        body = b"".join(parts)
+        req = urllib.request.Request(
+            f"https://api.telegram.org/bot{token}/sendPhoto",
+            data=body,
+            headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return resp.status == 200
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return False
+
+
+def _telegram_send_config(chat_id: int, text: str, direct_link: str | None = None) -> None:
+    _telegram_send(chat_id, text)
+    if not direct_link:
+        return
+    try:
+        from .services import make_config_qr_png
+
+        png = make_config_qr_png(direct_link)
+        _telegram_send_photo(
+            chat_id,
+            png,
+            caption="📱 <b>QR کد کانفیگ</b>\nبا اسکنر برنامه VPN اسکن کنید.",
+        )
+    except Exception:
+        pass
+
+
 @staff_required
 def dashboard(request):
     seed_default_settings()
@@ -660,13 +722,19 @@ def order_mark_paid(request, order_id: int):
             messages.error(request, "تنظیمات Marzban در .env پنل کامل نیست.")
             return redirect("panel:order_detail", order_id=order_id)
 
+        from .plan_volume import format_plan_volume, plan_data_limit_bytes
+
         renew_username = (getattr(order, "renew_username", None) or "").strip()
         marzban_username = None
         result = None
+        limit_bytes = plan_data_limit_bytes(plan)
         if renew_username:
             marzban_username = renew_username
             result = mz.renew_user(
-                marzban_username, plan["data_limit_gb"], plan["days"]
+                marzban_username,
+                plan["data_limit_gb"],
+                plan["days"],
+                data_limit_bytes=limit_bytes,
             )
             if not result:
                 messages.error(
@@ -679,7 +747,10 @@ def order_mark_paid(request, order_id: int):
             for _ in range(5):
                 marzban_username = generate_marzban_username(order.user_id)
                 result = mz.create_user(
-                    marzban_username, plan["data_limit_gb"], plan["days"]
+                    marzban_username,
+                    plan["data_limit_gb"],
+                    plan["days"],
+                    data_limit_bytes=limit_bytes,
                 )
                 if result and mz.get_user(marzban_username):
                     break
@@ -692,7 +763,13 @@ def order_mark_paid(request, order_id: int):
 
         if bot_user:
             bot_user.marzban_username = marzban_username
-            bot_user.save(update_fields=["marzban_username"])
+            update_fields = ["marzban_username"]
+            from .plan_volume import is_trial_plan
+
+            if is_trial_plan(plan):
+                bot_user.trial_used = True
+                update_fields.append("trial_used")
+            bot_user.save(update_fields=update_fields)
 
         direct_link = pick_direct_link(result)
         if not direct_link:
@@ -728,7 +805,9 @@ def order_mark_paid(request, order_id: int):
     invoice = issue_invoice(order.id)
     log_action(request.user.get_username(), "approve", str(order.id), marzban_username or "")
     if plan and direct_link:
-        _telegram_send(
+        from .plan_volume import format_plan_volume
+
+        _telegram_send_config(
             order.user_id,
             link_message(
                 plan["name"],
@@ -737,7 +816,9 @@ def order_mark_paid(request, order_id: int):
                 marzban_username or "",
                 direct_link,
                 invoice.number,
+                volume_label=format_plan_volume(plan),
             ),
+            direct_link,
         )
     elif plan and activate:
         _telegram_send(

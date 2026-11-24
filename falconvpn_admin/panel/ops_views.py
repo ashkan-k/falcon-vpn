@@ -44,7 +44,8 @@ from .services import (
     link_message,
     log_action,
 )
-from .views import _base_ctx, _telegram_send, staff_required
+from .plan_volume import format_plan_volume, plan_data_limit_bytes
+from .views import _base_ctx, _telegram_send, _telegram_send_config, staff_required
 
 TAGS = ("vip", "problem", "reseller")
 
@@ -79,9 +80,13 @@ def user_resend(request, user_id: int):
     if not link:
         messages.error(request, "لینک اتصال پیدا نشد.")
         return redirect("panel:user_detail", user_id=user_id)
-    _telegram_send(user_id, link_message("اشتراک فعلی", "—", "—", user.marzban_username, link))
+    _telegram_send_config(
+        user_id,
+        link_message("اشتراک فعلی", "—", "—", user.marzban_username, link),
+        link,
+    )
     log_action(request.user.get_username(), "resend_link", str(user_id))
-    messages.success(request, "لینک برای کاربر ارسال شد.")
+    messages.success(request, "لینک و QR برای کاربر ارسال شد.")
     return redirect("panel:user_detail", user_id=user_id)
 
 
@@ -288,13 +293,29 @@ def user_gift(request, user_id: int):
         return redirect("panel:user_detail", user_id=user_id)
     client = client_for()
     username = generate_marzban_username(user_id)
-    result = client.create_user(username, plan["data_limit_gb"], plan["days"])
+    result = client.create_user(
+        username,
+        plan["data_limit_gb"],
+        plan["days"],
+        data_limit_bytes=plan_data_limit_bytes(plan),
+    )
     link = direct_from_result(result, client, username)
     if not link:
         messages.error(request, "ساخت اشتراک هدیه ناموفق بود.")
         return redirect("panel:user_detail", user_id=user_id)
     BotUser.objects.filter(user_id=user_id).update(marzban_username=username)
-    _telegram_send(user_id, link_message(plan["name"], plan["data_limit_gb"], plan["days"], username, link))
+    _telegram_send_config(
+        user_id,
+        link_message(
+            plan["name"],
+            plan["data_limit_gb"],
+            plan["days"],
+            username,
+            link,
+            volume_label=format_plan_volume(plan),
+        ),
+        link,
+    )
     log_action(request.user.get_username(), "gift", str(user_id), username)
     messages.success(request, "اشتراک هدیه ساخته و ارسال شد.")
     return redirect("panel:user_detail", user_id=user_id)
@@ -405,13 +426,27 @@ def order_resend(request, order_id: int):
         messages.error(request, "لینک از Marzban خوانده نشد.")
         return redirect("panel:order_detail", order_id=order_id)
     invoice = issue_invoice(order.id)
-    plan = Plan.get_dict(order.plan_name) or {"name": order.plan_name, "data_limit_gb": "—", "days": "—"}
-    _telegram_send(
+    plan = Plan.get_dict(order.plan_name) or {
+        "id": order.plan_name,
+        "name": order.plan_name,
+        "data_limit_gb": "—",
+        "days": "—",
+    }
+    _telegram_send_config(
         order.user_id,
-        link_message(plan["name"], plan["data_limit_gb"], plan["days"], bot_user.marzban_username, link, invoice.number),
+        link_message(
+            plan["name"],
+            plan["data_limit_gb"],
+            plan["days"],
+            bot_user.marzban_username,
+            link,
+            invoice.number,
+            volume_label=format_plan_volume(plan),
+        ),
+        link,
     )
     log_action(request.user.get_username(), "resend_order", str(order.id))
-    messages.success(request, "لینک و شماره فاکتور ارسال شد.")
+    messages.success(request, "لینک، فاکتور و QR ارسال شد.")
     return redirect("panel:order_detail", order_id=order_id)
 
 
@@ -744,7 +779,12 @@ def zarinpal_callback(request):
     server = VpnServer.objects.filter(id=order.server_id).first() if order.server_id else None
     client = client_for(server)
     username = generate_marzban_username(order.user_id)
-    result = client.create_user(username, plan["data_limit_gb"], plan["days"])
+    result = client.create_user(
+        username,
+        plan["data_limit_gb"],
+        plan["days"],
+        data_limit_bytes=plan_data_limit_bytes(plan),
+    )
     link = direct_from_result(result, client, username)
     if not link:
         # مبلغ قبلاً از کیف کم شده؛ برگردان
@@ -770,11 +810,20 @@ def zarinpal_callback(request):
             f"این مبلغ به کیف پولتان اضافه شد و فقط برای خرید VPN "
             f"داخل ربات قابل استفاده است (قابل برداشت نیست).",
         )
-    _telegram_send(
+    _telegram_send_config(
         order.user_id,
         "✅ پرداخت آنلاین موفق بود.\n"
         f"مبلغ {amount:,} تومان به کیف پول واریز و برای این سفارش از کیف پول کسر شد.\n\n"
-        + link_message(plan["name"], plan["data_limit_gb"], plan["days"], username, link, invoice.number),
+        + link_message(
+            plan["name"],
+            plan["data_limit_gb"],
+            plan["days"],
+            username,
+            link,
+            invoice.number,
+            volume_label=format_plan_volume(plan),
+        ),
+        link,
     )
     log_action("zarinpal", "auto_paid", str(order.id), username)
     return HttpResponse("پرداخت موفق بود. لینک اتصال در تلگرام ارسال شد.")

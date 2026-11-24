@@ -30,8 +30,13 @@ def authorized(request) -> bool:
 
 
 def plans_payload() -> list[dict]:
+    from .plan_volume import is_trial_plan
+
     rows = []
     for plan in Plan.objects.all():
+        if is_trial_plan(plan_id=plan.id):
+            # تست رایگان فقط داخل ربات؛ به فروشگاه وردپرس نمی‌رود
+            continue
         rows.append(
             {
                 "id": plan.id,
@@ -139,10 +144,16 @@ def _create_vpn(order: Order, plan: dict) -> tuple[str | None, str | None, str]:
     if not client.configured:
         return None, None, "تنظیمات Marzban در پنل کامل نیست."
 
+    from .plan_volume import plan_data_limit_bytes
+
+    limit_bytes = plan_data_limit_bytes(plan)
     renew_username = (getattr(order, "renew_username", None) or "").strip()
     if renew_username:
         result = client.renew_user(
-            renew_username, plan["data_limit_gb"], plan["days"]
+            renew_username,
+            plan["data_limit_gb"],
+            plan["days"],
+            data_limit_bytes=limit_bytes,
         )
         if not result:
             return None, None, f"تمدید کانفیگ {renew_username} در سرور ناموفق بود."
@@ -158,7 +169,12 @@ def _create_vpn(order: Order, plan: dict) -> tuple[str | None, str | None, str]:
             username = f"falcon_{order.user_id}_{suffix}"
         else:
             username = generate_marzban_username(order.user_id)
-        result = client.create_user(username, plan["data_limit_gb"], plan["days"])
+        result = client.create_user(
+            username,
+            plan["data_limit_gb"],
+            plan["days"],
+            data_limit_bytes=limit_bytes,
+        )
         if result and client.get_user(username):
             break
         result = None
@@ -192,7 +208,8 @@ def _links_for_paid(order: Order) -> dict:
 
 
 def _notify_user(order: Order, plan: dict, username: str, link: str, invoice: str) -> None:
-    from .views import _telegram_send
+    from .plan_volume import format_plan_volume
+    from .views import _telegram_send, _telegram_send_config
 
     reward = apply_referral_reward(order.id)
     if reward:
@@ -213,7 +230,9 @@ def _notify_user(order: Order, plan: dict, username: str, link: str, invoice: st
             username,
             link,
             invoice,
+            volume_label=format_plan_volume(plan),
         )
+        _telegram_send_config(order.user_id, text, link)
     else:
         text = (
             f"✅ <b>پرداخت شما ثبت شد</b>\n\n"
@@ -221,7 +240,7 @@ def _notify_user(order: Order, plan: dict, username: str, link: str, invoice: st
             f"👤 یوزرنیم پنل: <code>{username}</code>\n\n"
             f"⚠️ لینک اتصال از سرور دریافت نشد. با پشتیبانی تماس بگیرید."
         )
-    _telegram_send(order.user_id, text)
+        _telegram_send(order.user_id, text)
 
 
 def fulfill_order(order: Order, ref_id: str, wc_order_id: int | None) -> tuple[int, dict]:

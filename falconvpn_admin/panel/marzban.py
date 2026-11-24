@@ -138,15 +138,27 @@ class SyncMarzban:
             logger.error("get_user error: %s", exc)
         return None
 
-    def create_user(self, username: str, data_limit_gb: int, days: int) -> Optional[dict]:
+    def create_user(
+        self,
+        username: str,
+        data_limit_gb: int,
+        days: int,
+        *,
+        data_limit_bytes: int | None = None,
+    ) -> Optional[dict]:
         if not self._ensure():
             return None
+        limit = (
+            int(data_limit_bytes)
+            if data_limit_bytes is not None
+            else int(data_limit_gb) * 1024 * 1024 * 1024
+        )
         payload = {
             "username": username,
             "proxies": {"vless": {"flow": SALE_FLOW}},
             "inbounds": {"vless": [self.sale_tag]},
             "expire": int((datetime.now() + timedelta(days=days)).timestamp()),
-            "data_limit": data_limit_gb * 1024 * 1024 * 1024,
+            "data_limit": limit,
             "data_limit_reset_strategy": "no_reset",
             "status": "active",
         }
@@ -257,7 +269,14 @@ class SyncMarzban:
             logger.error("modify_user error: %s", exc)
             return None
 
-    def renew_user(self, username: str, data_limit_gb: int, days: int) -> Optional[dict]:
+    def renew_user(
+        self,
+        username: str,
+        data_limit_gb: int,
+        days: int,
+        *,
+        data_limit_bytes: int | None = None,
+    ) -> Optional[dict]:
         """تمدید همان کانفیگ: حجم پلن جدید + افزودن مدت به باقی‌مانده + ریست مصرف."""
         user = self.get_user(username)
         if not user:
@@ -265,10 +284,15 @@ class SyncMarzban:
         now = int(datetime.now().timestamp())
         current_expire = int(user.get("expire") or 0)
         base = current_expire if current_expire > now else now
+        limit = (
+            int(data_limit_bytes)
+            if data_limit_bytes is not None
+            else int(data_limit_gb) * 1024 * 1024 * 1024
+        )
         result = self.update_user(
             username,
             expire=base + max(0, int(days)) * 86400,
-            data_limit=int(data_limit_gb) * 1024 * 1024 * 1024,
+            data_limit=limit,
             status="active",
         )
         if not result:

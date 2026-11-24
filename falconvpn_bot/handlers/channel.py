@@ -100,7 +100,10 @@ async def check_joined_callback(update: Update, context: ContextTypes.DEFAULT_TY
         await query.edit_message_text(text)
     except Exception:
         await query.message.reply_text(text)
+    db = context.bot_data["db"]
+    show_trial = not await db.has_used_trial(user.id)
     await query.message.reply_text(
-        "از منوی زیر گزینه مورد نظرتان را انتخاب کنید:",
-        reply_markup=main_menu_keyboard(user.id),
+        "از منوی زیر گزینه مورد نظرتان را انتخاب کنید:"
+        + ("\n🎁 می‌توانید یک‌بار تست رایگان ۵۰۰ مگ بگیرید." if show_trial else ""),
+        reply_markup=main_menu_keyboard(user.id, show_trial=show_trial),
     )

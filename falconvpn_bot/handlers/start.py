@@ -13,6 +13,9 @@ DEFAULT_WELCOME = (
     "🦅 <b>به Falcon VPN خوش آمدید!</b>\n\n"
     "سلام {name} عزیز 👋\n\n"
     "با ما اینترنت آزاد، سریع و امن رو تجربه کنید.\n\n"
+    "🎁 <b>هدیه خوش‌آمدگویی:</b> یک‌بار می‌توانید "
+    "<b>۵۰۰ مگابایت تست رایگان</b> بگیرید و کیفیت سرویس را امتحان کنید "
+    "— از دکمه «تست رایگان ۵۰۰ مگ» در منو استفاده کنید.\n\n"
     "از منوی پایین گزینه مورد نظرتون رو انتخاب کنید:"
 )
 
@@ -45,11 +48,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     settings = await db.get_settings(
         ["maintenance_mode", "maintenance_message", "welcome_message"]
     )
+    trial_used = await db.has_used_trial(user.id)
+    menu = main_menu_keyboard(user.id, show_trial=not trial_used)
+
     if str(settings.get("maintenance_mode", "0")).strip() in {"1", "true", "yes", "on"}:
         msg = settings.get("maintenance_message") or "🛠 ربات موقتاً در دسترس نیست."
         await update.message.reply_text(
             msg,
-            reply_markup=main_menu_keyboard(user.id),
+            reply_markup=menu,
             parse_mode="HTML",
         )
         return
@@ -64,9 +70,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     except (KeyError, ValueError, IndexError):
         text = template.replace("{name}", user.first_name or "کاربر")
     text = text + referral_note
+    if not trial_used and "تست رایگان" not in text:
+        text += (
+            "\n\n🎁 <b>هدیه خوش‌آمدگویی:</b> یک‌بار "
+            "<b>۵۰۰ مگابایت تست رایگان</b> از دکمه منو بگیرید."
+        )
 
     await update.message.reply_text(
         text,
-        reply_markup=main_menu_keyboard(user.id),
+        reply_markup=menu,
         parse_mode="HTML",
     )

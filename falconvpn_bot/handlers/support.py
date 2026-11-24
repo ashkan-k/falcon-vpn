@@ -4,7 +4,7 @@ from __future__ import annotations
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from utils.keyboard import main_menu_keyboard
+from utils.helpers import user_menu_keyboard
 
 # دو پیام کوتاه‌تر و خوانا؛ بدون خط‌های تکراری ━━━
 HELP_PARTS = [
@@ -84,7 +84,7 @@ async def show_support(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
     await update.message.reply_text(
         text,
-        reply_markup=main_menu_keyboard(update.effective_user.id),
+        reply_markup=await user_menu_keyboard(db, update.effective_user.id),
         parse_mode="HTML",
     )
 
@@ -93,7 +93,7 @@ async def show_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """نمایش راهنمای استفاده — دو پیام مرتب."""
     db = context.bot_data["db"]
     custom = (await db.get_setting("help_message", "")).strip()
-    markup = main_menu_keyboard(update.effective_user.id)
+    markup = await user_menu_keyboard(db, update.effective_user.id)
 
     if custom:
         await update.message.reply_text(

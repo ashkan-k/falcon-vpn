@@ -230,6 +230,7 @@ async def handle_text(update: Update, context) -> None:
     from handlers.dashboard import show_dashboard
     from handlers.shop import (
         cancel_order,
+        claim_trial,
         handle_receipt,
         handle_renew_pick,
         pay_card,
@@ -240,7 +241,8 @@ async def handle_text(update: Update, context) -> None:
     )
     from handlers.start import start
     from handlers.support import show_help, show_support
-    from utils.keyboard import (
+    from utils.helpers import user_menu_keyboard
+from utils.keyboard import (
         BTN_ADMIN,
         BTN_ADMIN_BROADCAST,
         BTN_ADMIN_PENDING,
@@ -248,6 +250,7 @@ async def handle_text(update: Update, context) -> None:
         BTN_ADMIN_USERS,
         BTN_BACK,
         BTN_BUY,
+        BTN_TRIAL,
         BTN_CANCEL,
         BTN_CANCEL_ORDER,
         BTN_DASHBOARD,
@@ -314,7 +317,7 @@ async def handle_text(update: Update, context) -> None:
             await cancel_ticket(update, context)
             return
         if text not in {
-            BTN_BUY, BTN_DASHBOARD, BTN_SUPPORT, BTN_TICKET, BTN_WALLET,
+            BTN_BUY, BTN_TRIAL, BTN_DASHBOARD, BTN_SUPPORT, BTN_TICKET, BTN_WALLET,
             BTN_HELP, BTN_ADMIN, BTN_RENEW,
         }:
             await save_ticket(update, context)
@@ -334,7 +337,7 @@ async def handle_text(update: Update, context) -> None:
 
     if context.user_data.get("awaiting_receipt"):
         menu_buttons = {
-            BTN_BUY, BTN_DASHBOARD, BTN_SUPPORT, BTN_HELP, BTN_ADMIN, BTN_BACK,
+            BTN_BUY, BTN_TRIAL, BTN_DASHBOARD, BTN_SUPPORT, BTN_HELP, BTN_ADMIN, BTN_BACK,
             BTN_CANCEL_ORDER, BTN_CANCEL, BTN_RENEW, BTN_WALLET, BTN_TICKET,
         }
         if text not in menu_buttons and plan_key_from_label(text, plans) is None:
@@ -343,6 +346,9 @@ async def handle_text(update: Update, context) -> None:
 
     if text == BTN_BUY:
         await show_plans(update, context)
+        return
+    if text == BTN_TRIAL:
+        await claim_trial(update, context)
         return
     if text == BTN_RENEW:
         await start_renew(update, context)
@@ -391,7 +397,7 @@ async def handle_text(update: Update, context) -> None:
 
     await update.message.reply_text(
         "از دکمه‌های منوی پایین استفاده کنید یا /start بزنید.",
-        reply_markup=main_menu_keyboard(user_id),
+        reply_markup=await user_menu_keyboard(context.bot_data["db"], user_id),
     )
 
 

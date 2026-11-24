@@ -147,24 +147,45 @@ def client_for(server: VpnServer | None = None) -> SyncMarzban:
     )
 
 
-def link_message(plan_name: str, data_gb, days, marzban_username: str, direct_link: str, invoice: str = "") -> str:
+def make_config_qr_png(payload: str) -> bytes:
+    import io
+
+    import qrcode
+
+    image = qrcode.make(payload or "falcon")
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def link_message(
+    plan_name: str,
+    data_gb,
+    days,
+    marzban_username: str,
+    direct_link: str,
+    invoice: str = "",
+    *,
+    volume_label: str | None = None,
+) -> str:
     invoice_block = ""
     if invoice:
         invoice_block = (
             f"🧾 <b>شماره پیگیری سفارش:</b> <code>{html.escape(invoice)}</code>\n"
             f"<i>این کد را برای پیگیری خرید یا پشتیبانی نگه دارید.</i>\n"
         )
+    volume = volume_label or f"{data_gb} GB"
     return (
         f"✅ <b>اشتراک شما فعال شد!</b>\n\n"
         f"📦 پلن: <b>{html.escape(plan_name)}</b>\n"
-        f"📊 حجم: <b>{data_gb} GB</b>\n"
+        f"📊 حجم: <b>{html.escape(str(volume))}</b>\n"
         f"📅 مدت: <b>{days} روز</b>\n"
         f"👤 یوزرنیم پنل: <code>{html.escape(marzban_username)}</code>\n"
         f"{invoice_block}\n"
         f"🔗 <b>لینک اتصال شما</b>\n"
         f"روی لینک بزنید تا کپی شود:\n"
         f"<code>{html.escape(direct_link, quote=False)}</code>\n\n"
-        f"📱 برنامه را نصب کنید و لینک را با Import from clipboard وارد کنید.\n\n"
+        f"📱 برنامه را نصب کنید؛ لینک را Import کنید یا QR کد را اسکن کنید.\n\n"
         f"🦅 با تشکر از انتخاب شما — Falcon VPN"
     )
 

@@ -8,14 +8,13 @@ from telegram import ReplyKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from config import format_price
-from utils.helpers import sanitize_config_name
+from utils.helpers import sanitize_config_name, user_menu_keyboard
 from utils.keyboard import (
     BTN_CANCEL_ORDER,
     BTN_NO_REFERRAL,
     BTN_PAY_CARD,
     BTN_PAY_ONLINE,
-    BTN_PAY_WALLET,
-    main_menu_keyboard,
+    BTN_PAY_WALLET
 )
 
 logger = logging.getLogger(__name__)
@@ -207,7 +206,7 @@ async def finish_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE, se
     plan_key = context.user_data.get("plan_key")
     plan = await db.get_plan(plan_key) if plan_key else None
     if not plan:
-        await update.message.reply_text("پلن پیدا نشد.", reply_markup=main_menu_keyboard(user_id))
+        await update.message.reply_text("پلن پیدا نشد.", reply_markup=await user_menu_keyboard(context.bot_data["db"], user_id))
         return
 
     price = int(plan["price"])
@@ -251,7 +250,7 @@ async def finish_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE, se
             ("تمدید رایگان انجام شد." if is_renew else "سفارش رایگان فعال شد.")
             if ok
             else "فعال‌سازی ناموفق بود.",
-            reply_markup=main_menu_keyboard(user_id),
+            reply_markup=await user_menu_keyboard(context.bot_data["db"], user_id),
         )
         return
 
@@ -314,10 +313,10 @@ async def pay_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     order_id = context.user_data.get("order_id")
     order = await db.get_order(order_id) if order_id else None
     if not order or int(order["user_id"]) != user_id:
-        await update.message.reply_text("سفارش پیدا نشد.", reply_markup=main_menu_keyboard(user_id))
+        await update.message.reply_text("سفارش پیدا نشد.", reply_markup=await user_menu_keyboard(context.bot_data["db"], user_id))
         return
     if order.get("status") == "paid":
-        await update.message.reply_text("این سفارش قبلاً فعال شده است.", reply_markup=main_menu_keyboard(user_id))
+        await update.message.reply_text("این سفارش قبلاً فعال شده است.", reply_markup=await user_menu_keyboard(context.bot_data["db"], user_id))
         return
     amount = int(order["amount"] or 0)
     if amount <= 0:
@@ -341,7 +340,7 @@ async def pay_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     if not await db.try_debit_wallet(user_id, amount):
         await update.message.reply_text(
             "کسر از کیف پول ناموفق بود. دوباره تلاش کنید.",
-            reply_markup=main_menu_keyboard(user_id),
+            reply_markup=await user_menu_keyboard(context.bot_data["db"], user_id),
         )
         return
     await db.create_payment(order_id, "wallet")
@@ -350,7 +349,7 @@ async def pay_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await db.add_wallet(user_id, amount)
         await update.message.reply_text(
             "فعال‌سازی ناموفق بود. مبلغ به کیف پول برگردانده شد.",
-            reply_markup=main_menu_keyboard(user_id),
+            reply_markup=await user_menu_keyboard(context.bot_data["db"], user_id),
         )
         return
     context.user_data.pop("order_id", None)
@@ -398,7 +397,7 @@ async def show_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await update.message.reply_text(
         body,
         parse_mode="HTML",
-        reply_markup=main_menu_keyboard(user_id),
+        reply_markup=await user_menu_keyboard(context.bot_data["db"], user_id),
     )
 
 
@@ -427,7 +426,7 @@ async def cancel_ticket(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     context.user_data.pop("awaiting_ticket", None)
     await update.message.reply_text(
         "ثبت تیکت لغو شد.",
-        reply_markup=main_menu_keyboard(update.effective_user.id),
+        reply_markup=await user_menu_keyboard(context.bot_data["db"], update.effective_user.id),
     )
 
 
@@ -446,7 +445,7 @@ async def save_ticket(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     context.user_data["awaiting_ticket"] = False
     await update.message.reply_text(
         f"🎫 تیکت #{ticket_id} ثبت شد. پاسخ از همین ربات می‌آید.",
-        reply_markup=main_menu_keyboard(user_id),
+        reply_markup=await user_menu_keyboard(context.bot_data["db"], user_id),
     )
 
 

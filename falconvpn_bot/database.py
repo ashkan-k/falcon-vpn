@@ -72,6 +72,8 @@ CREATE TABLE IF NOT EXISTS bot_settings (
 """
 
 DEFAULT_PLANS = [
+    # data_limit_gb=0 برای آزمایشی؛ حجم واقعی ۵۰۰MB در utils.plans_meta اعمال می‌شود
+    ("plan_trial_500m", "تست رایگان ۵۰۰ مگابایت", 0, 3, 0, "🎁", 0),
     ("plan_5g", "۵ گیگابایت — ۱ ماهه", 5, 30, 45_000, "🌱", 1),
     ("plan_10g", "۱۰ گیگابایت — ۱ ماهه", 10, 30, 85_000, "⚡", 2),
     ("plan_15g", "۱۵ گیگابایت — ۱ ماهه", 15, 30, 105_000, "🚀", 3),
@@ -99,6 +101,9 @@ DEFAULT_SETTINGS: dict[str, str] = {
         "🦅 <b>به Falcon VPN خوش آمدید!</b>\n\n"
         "سلام {name} عزیز 👋\n\n"
         "با ما اینترنت آزاد، سریع و امن رو تجربه کنید.\n\n"
+        "🎁 <b>هدیه خوش‌آمدگویی:</b> یک‌بار می‌توانید "
+        "<b>۵۰۰ مگابایت تست رایگان</b> بگیرید و کیفیت سرویس را امتحان کنید "
+        "— از دکمه «تست رایگان ۵۰۰ مگ» در منو استفاده کنید.\n\n"
         "از منوی پایین گزینه مورد نظرتون رو انتخاب کنید:"
     ),
     "help_message": "",
@@ -158,6 +163,7 @@ class Database:
             "wallet_balance": "ALTER TABLE users ADD COLUMN wallet_balance INTEGER DEFAULT 0",
             "referred_by": "ALTER TABLE users ADD COLUMN referred_by INTEGER",
             "referral_percent": "ALTER TABLE users ADD COLUMN referral_percent INTEGER",
+            "trial_used": "ALTER TABLE users ADD COLUMN trial_used INTEGER DEFAULT 0",
         }
         for col, ddl in user_alters.items():
             if col not in user_cols:
@@ -346,13 +352,34 @@ class Database:
     ) -> None:
         await self._execute(
             """
-            INSERT INTO users (user_id, username, first_name, wallet_balance)
-            VALUES (?, ?, ?, 0)
+            INSERT INTO users (user_id, username, first_name, wallet_balance, trial_used)
+            VALUES (?, ?, ?, 0, 0)
             ON CONFLICT(user_id) DO UPDATE SET
                 username = COALESCE(excluded.username, users.username),
                 first_name = COALESCE(excluded.first_name, users.first_name)
             """,
             (user_id, username, first_name),
+        )
+
+    async def has_used_trial(self, user_id: int) -> bool:
+        user = await self.get_user(user_id)
+        if user and int(user.get("trial_used") or 0):
+            return True
+        from utils.plans_meta import TRIAL_PLAN_ID
+
+        row = await self._fetchone(
+            """
+            SELECT COUNT(*) AS c FROM orders
+            WHERE user_id = ? AND plan_name = ? AND status = 'paid'
+            """,
+            (user_id, TRIAL_PLAN_ID),
+        )
+        return bool(row and int(row["c"] or 0) > 0)
+
+    async def mark_trial_used(self, user_id: int) -> None:
+        await self._execute(
+            "UPDATE users SET trial_used = 1 WHERE user_id = ?",
+            (user_id,),
         )
 
     async def set_referred_by(self, user_id: int, referrer_id: int) -> bool:

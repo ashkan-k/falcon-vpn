@@ -8,11 +8,11 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from config import format_price, is_admin
+from utils.helpers import user_menu_keyboard
 from utils.keyboard import (
     admin_keyboard,
     admin_order_keyboard,
     admin_user_keyboard,
-    main_menu_keyboard,
 )
 
 logger = logging.getLogger(__name__)
@@ -218,7 +218,7 @@ async def reject_order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
                 f"اگر واریز انجام شده، با پشتیبانی تماس بگیرید."
             ),
             parse_mode="HTML",
-            reply_markup=main_menu_keyboard(order["user_id"]),
+            reply_markup=await user_menu_keyboard(context.bot_data["db"], order["user_id"]),
         )
     except Exception:
         pass

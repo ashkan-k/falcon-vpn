@@ -7,6 +7,7 @@ from config import format_price_fa, is_admin, to_fa_digits
 
 # برچسب دکمه‌های منوی اصلی
 BTN_BUY = "🛒 خرید اشتراک"
+BTN_TRIAL = "🎁 تست رایگان ۵۰۰ مگ"
 BTN_DASHBOARD = "📊 داشبورد من"
 BTN_SUPPORT = "📞 پشتیبانی"
 BTN_TICKET = "🎫 تیکت"
@@ -36,12 +37,21 @@ BTN_RESELLER = BTN_WALLET
 BTN_PAY_BALANCE = BTN_PAY_WALLET
 
 
-def main_menu_keyboard(user_id: int | None = None) -> ReplyKeyboardMarkup:
-    rows = [
-        [BTN_BUY, BTN_DASHBOARD],
-        [BTN_SUPPORT, BTN_TICKET],
-        [BTN_WALLET, BTN_HELP],
-    ]
+def main_menu_keyboard(
+    user_id: int | None = None,
+    *,
+    show_trial: bool = True,
+) -> ReplyKeyboardMarkup:
+    rows = []
+    if show_trial:
+        rows.append([BTN_TRIAL])
+    rows.extend(
+        [
+            [BTN_BUY, BTN_DASHBOARD],
+            [BTN_SUPPORT, BTN_TICKET],
+            [BTN_WALLET, BTN_HELP],
+        ]
+    )
     if user_id is not None and is_admin(user_id):
         rows.append([BTN_ADMIN])
     return ReplyKeyboardMarkup(rows, resize_keyboard=True)

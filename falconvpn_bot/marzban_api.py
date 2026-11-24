@@ -123,11 +123,14 @@ class MarzbanAPI:
         username: str,
         data_limit_gb: int,
         days: int,
+        *,
+        data_limit_bytes: int | None = None,
     ) -> Optional[dict]:
         """ساخت کاربر جدید در پنل Marzban — POST /api/user (بدون / انتهایی)"""
         await self._ensure_token()
         expire_ts = int((datetime.now() + timedelta(days=days)).timestamp())
-        data_limit_bytes = data_limit_gb * 1024 * 1024 * 1024
+        if data_limit_bytes is None:
+            data_limit_bytes = int(data_limit_gb) * 1024 * 1024 * 1024
 
         proxies = {"vless": {"flow": SALE_FLOW}}
         inbounds = {"vless": [self.sale_tag or SALE_INBOUND_TAG]}
@@ -250,6 +253,8 @@ class MarzbanAPI:
         username: str,
         data_limit_gb: int,
         days: int,
+        *,
+        data_limit_bytes: int | None = None,
     ) -> Optional[dict]:
         """تمدید همان کانفیگ: ریست مصرف، حجم پلن جدید، افزودن مدت به باقی‌مانده."""
         existing = await self.get_user(username)
@@ -261,7 +266,8 @@ class MarzbanAPI:
         current_expire = int(existing.get("expire") or 0)
         base = current_expire if current_expire > now else now
         expire_ts = base + max(0, int(days)) * 86400
-        data_limit_bytes = int(data_limit_gb) * 1024 * 1024 * 1024
+        if data_limit_bytes is None:
+            data_limit_bytes = int(data_limit_gb) * 1024 * 1024 * 1024
 
         payload = {
             "expire": expire_ts,
@@ -320,6 +326,8 @@ class MarzbanAPI:
         days: int,
         name: str | None = None,
         retries: int = 8,
+        *,
+        data_limit_bytes: int | None = None,
     ) -> tuple[Optional[str], Optional[dict]]:
         """همیشه کاربر جدید بساز (برای هر سفارش یک یوزر جدا)."""
         base = (name or "").strip().lower()
@@ -332,7 +340,12 @@ class MarzbanAPI:
                     for _ in range(4)
                 )
             username = f"falcon_{user_id}_{suffix}"
-            result = await self.create_user(username, data_limit_gb, days)
+            result = await self.create_user(
+                username,
+                data_limit_gb,
+                days,
+                data_limit_bytes=data_limit_bytes,
+            )
             if not result:
                 continue
             verified = await self.get_user(username)

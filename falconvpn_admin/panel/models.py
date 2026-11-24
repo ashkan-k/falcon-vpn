@@ -1,4 +1,6 @@
 """مدل‌های مشترک با ربات تلگرام (جداول موجود در MySQL)"""
+from __future__ import annotations
+
 from django.db import models
 
 
@@ -15,6 +17,7 @@ class BotUser(models.Model):
     wallet_balance = models.IntegerField(default=0, verbose_name="کیف پول")
     referred_by = models.BigIntegerField(null=True, blank=True, verbose_name="معرف")
     referral_percent = models.IntegerField(null=True, blank=True, verbose_name="درصد دعوت اختصاصی")
+    trial_used = models.BooleanField(default=False, verbose_name="تست رایگان استفاده‌شده")
 
     class Meta:
         managed = False
@@ -133,6 +136,7 @@ class Plan(models.Model):
 
     def to_marzban_dict(self) -> dict:
         return {
+            "id": self.id,
             "name": self.name,
             "data_limit_gb": self.data_limit_gb,
             "days": self.days,

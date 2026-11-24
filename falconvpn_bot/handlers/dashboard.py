@@ -7,7 +7,8 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from utils.helpers import bytes_to_gb, extract_direct_link, to_shamsi
-from utils.keyboard import dashboard_keyboard, main_menu_keyboard
+from utils.helpers import user_menu_keyboard
+from utils.keyboard import dashboard_keyboard
 
 STATUS_MAP = {
     "active": "✅ فعال",
@@ -71,7 +72,7 @@ async def show_dashboard(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             "❌ شما هنوز اشتراک فعالی ندارید.\n\n"
             "برای خرید اشتراک از منوی پایین اقدام کنید."
         )
-        markup = main_menu_keyboard(user_id)
+        markup = await user_menu_keyboard(db, user_id)
         await update.message.reply_text(text, reply_markup=markup, parse_mode="HTML")
         return
 

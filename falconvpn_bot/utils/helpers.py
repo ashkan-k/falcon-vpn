@@ -129,6 +129,7 @@ def build_activation_message(
     marzban_username: str,
     direct_link: str | None,
     invoice_number: str | None = None,
+    volume_label: str | None = None,
 ) -> str:
     """متن پیام موفقیت خرید؛ لینک vless آمادهٔ کپی در برنامه."""
     if direct_link:
@@ -146,10 +147,11 @@ def build_activation_message(
             f"<i>این کد را برای پیگیری خرید یا پشتیبانی نگه دارید.</i>\n"
         )
 
+    volume = volume_label or f"{data_limit_gb} GB"
     return (
         f"✅ <b>اشتراک شما فعال شد!</b>\n\n"
         f"📦 پلن: <b>{plan_name}</b>\n"
-        f"📊 حجم: <b>{data_limit_gb} GB</b>\n"
+        f"📊 حجم: <b>{volume}</b>\n"
         f"📅 مدت: <b>{days} روز</b>\n"
         f"👤 یوزرنیم پنل: <code>{marzban_username}</code>\n"
         + invoice_block
@@ -160,8 +162,8 @@ def build_activation_message(
         f"📱 <b>نحوه اتصال:</b>\n"
         f"۱. برنامه را نصب کنید "
         f"(اندروید: v2rayNG، آیفون: Streisand، ویندوز: v2rayN)\n"
-        f"۲. لینک بالا را کپی کنید\n"
-        f"۳. در برنامه Import from clipboard را بزنید و وصل شوید\n\n"
+        f"۲. لینک بالا را کپی کنید یا QR کد را اسکن کنید\n"
+        f"۳. در برنامه Import from clipboard / Scan QR را بزنید و وصل شوید\n\n"
         f"🦅 با تشکر از انتخاب شما — Falcon VPN"
     )
 
@@ -176,3 +178,11 @@ def format_traffic(used: int, total: int) -> str:
         f"📥 مصرف‌شده: {used_gb} GB\n"
         f"📦 باقی‌مانده: {remaining_gb} GB"
     )
+
+
+async def user_menu_keyboard(db, user_id: int):
+    """منوی اصلی؛ دکمه تست رایگان فقط اگر هنوز استفاده نشده باشد."""
+    from utils.keyboard import main_menu_keyboard
+
+    used = await db.has_used_trial(user_id)
+    return main_menu_keyboard(user_id, show_trial=not used)

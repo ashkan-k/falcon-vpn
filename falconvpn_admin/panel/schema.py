@@ -23,6 +23,11 @@ ORDERS_OPTIONAL_COLUMNS: dict[str, str] = {
 }
 
 
+USERS_OPTIONAL_COLUMNS: dict[str, str] = {
+    "trial_used": "ALTER TABLE users ADD COLUMN trial_used INTEGER DEFAULT 0",
+}
+
+
 def ensure_shared_schema() -> None:
     """ستون‌های گم‌شدهٔ SQLite مشترک را اضافه می‌کند تا پنل لوکال مثل سرور بالا بیاید."""
     try:
@@ -38,5 +43,16 @@ def ensure_shared_schema() -> None:
                 if col not in cols:
                     cur.execute(ddl)
                     logger.info("ستون orders.%s اضافه شد", col)
+
+            cur.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='users'"
+            )
+            if cur.fetchone():
+                cur.execute("PRAGMA table_info(users)")
+                user_cols = {row[1] for row in cur.fetchall()}
+                for col, ddl in USERS_OPTIONAL_COLUMNS.items():
+                    if col not in user_cols:
+                        cur.execute(ddl)
+                        logger.info("ستون users.%s اضافه شد", col)
     except Exception:
         logger.exception("همگام‌سازی اسکیمای مشترک ناموفق بود")
