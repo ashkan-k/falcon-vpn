@@ -1,0 +1,173 @@
+[
+  {
+    "key": "dashboard",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl"
+    ]
+  },
+  {
+    "key": "requests",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl"
+    ]
+  },
+  {
+    "key": "complaints",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl"
+    ]
+  },
+  {
+    "key": "customers",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl"
+    ]
+  },
+  {
+    "key": "calls",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl"
+    ]
+  },
+  {
+    "key": "surveys",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl"
+    ]
+  },
+  {
+    "key": "knowledge",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl"
+    ]
+  },
+  {
+    "key": "workforce",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl"
+    ]
+  },
+  {
+    "key": "outsourcing",
+    "views": [
+      "—",
+      "خودارزیابی امنیت و AML"
+    ],
+    "latin": [
+      "Ctrl"
+    ]
+  },
+  {
+    "key": "ivr",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl"
+    ]
+  },
+  {
+    "key": "reports",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl"
+    ]
+  },
+  {
+    "key": "kpi",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl"
+    ]
+  },
+  {
+    "key": "audit",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl",
+      "sla_first_response",
+      "finopal"
+    ]
+  },
+  {
+    "key": "users",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl",
+      "jafari",
+      "finopal",
+      "hosseini",
+      "tavakoli",
+      "mohammadi",
+      "ahmadi",
+      "rezaei",
+      "kazemi",
+      "yousefi"
+    ]
+  },
+  {
+    "key": "settings",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl",
+      "sla_first_response",
+      "sla_resolution",
+      "sla_warning_ratio",
+      "ivr_timeout",
+      "survey_enabled",
+      "escalation_email"
+    ]
+  },
+  {
+    "key": "retention",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl"
+    ]
+  },
+  {
+    "key": "compliance",
+    "views": [
+      "—"
+    ],
+    "latin": [
+      "Ctrl"
+    ]
+  }
+]

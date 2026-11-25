@@ -1,0 +1,94 @@
+[
+  {
+    "key": "dashboard",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "requests",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "complaints",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "customers",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "calls",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "surveys",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "knowledge",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "workforce",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "outsourcing",
+    "gregorian": [
+      "2026-07-15",
+      "2027-01-15",
+      "2026-12-01"
+    ],
+    "years": [
+      "2026",
+      "2027"
+    ]
+  },
+  {
+    "key": "ivr",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "reports",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "kpi",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "audit",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "users",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "settings",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "retention",
+    "gregorian": [],
+    "years": []
+  },
+  {
+    "key": "compliance",
+    "gregorian": [],
+    "years": []
+  }
+]

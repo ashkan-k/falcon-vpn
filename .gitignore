@@ -81,3 +81,44 @@ scripts/.vps_password
 # tool artifacts
 .zwork/
 
+
+# وابستگی‌ها و خروجی ساخت
+node_modules/
+dist/
+.vite/
+# Laravel
+backend/vendor/
+backend/storage/logs/*.log
+backend/storage/framework/cache/data/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+backend/storage/app/private/evidence/*
+backend/bootstrap/cache/*.php
+backend/.env
+backend/.phpunit.cache
+backend/public/build
+backend/public/hot
+# دادهٔ محلی
+backend/database/database.sqlite
+backend/database/*.sqlite
+backend/database/backups/
+# ابزار و محیط
+.tools/node_modules/
+.tools/rawtest/
+.tools/rawtest2/
+.tools/*.out.txt
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+# خروجی‌های موقت تست
+docs/qa/raw/
+docs/qa/*.csv
+# فایل‌های داخلی محیط اجرا
+.tools/sample-evidence.pdf
+.tools/dl.pdf
+# ????????? ???? ???????
+.tools/chrome-tmp/
+.tools/out/
+.tools/tmp-*
