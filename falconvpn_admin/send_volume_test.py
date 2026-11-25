@@ -9,7 +9,7 @@ import paramiko
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 HOST = "76.13.146.52"
-PASSWORD = "F(0qZ+W9CAJ+.Zf1"
+PASSWORD = os.environ.get("FALCON_VPS_PASSWORD", "")
 
 REMOTE = r"""
 set -e

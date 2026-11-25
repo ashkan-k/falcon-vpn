@@ -8,7 +8,7 @@ c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 c.connect(
     "76.13.146.52",
     username="root",
-    password="F(0qZ+W9CAJ+.Zf1",
+    password=os.environ.get("FALCON_VPS_PASSWORD", ""),
     timeout=25,
     look_for_keys=False,
     allow_agent=False,

@@ -189,20 +189,20 @@ def _telegram_send_photo(chat_id: int, photo_bytes: bytes, caption: str = "") ->
 
 
 def _telegram_send_config(chat_id: int, text: str, direct_link: str | None = None) -> None:
-    _telegram_send(chat_id, text)
-    if not direct_link:
-        return
-    try:
-        from .services import make_config_qr_png
+    # ابتدا QR کد، سپس متن کانفیگ (ترتیب درخواستی)
+    if direct_link:
+        try:
+            from .services import make_config_qr_png
 
-        png = make_config_qr_png(direct_link)
-        _telegram_send_photo(
-            chat_id,
-            png,
-            caption="📱 <b>QR کد کانفیگ</b>\nبا اسکنر برنامه VPN اسکن کنید.",
-        )
-    except Exception:
-        pass
+            png = make_config_qr_png(direct_link)
+            _telegram_send_photo(
+                chat_id,
+                png,
+                caption="📱 <b>QR کد کانفیگ</b>\nبا اسکنر برنامه VPN اسکن کنید.",
+            )
+        except Exception:
+            pass
+    _telegram_send(chat_id, text)
 
 
 @staff_required

@@ -5,7 +5,7 @@ ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 ssh.connect(
     "76.13.146.52",
     username="root",
-    password="F(0qZ+W9CAJ+.Zf1",
+    password=os.environ.get("FALCON_VPS_PASSWORD", ""),
     timeout=20,
     allow_agent=False,
     look_for_keys=False,

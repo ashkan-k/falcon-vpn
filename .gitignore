@@ -73,3 +73,11 @@ logs/
 *.db-wal
 *.db-shm
 
+
+# local credentials
+scripts/.vps_password
+
+
+# tool artifacts
+.zwork/
+

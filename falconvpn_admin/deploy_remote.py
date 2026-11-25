@@ -4,6 +4,8 @@ Does not overwrite production .env files.
 """
 from __future__ import annotations
 
+import os
+
 import io
 import sys
 import tarfile
@@ -16,7 +18,9 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 ROOT = Path(__file__).resolve().parent
 BOT_ROOT = ROOT.parent / "falconvpn_bot"
 HOST = "76.13.146.52"
-PASSWORD = "F(0qZ+W9CAJ+.Zf1"
+PASSWORD = os.getenv("FALCON_VPS_PASSWORD", "")
+if not PASSWORD:
+    raise SystemExit("set FALCON_VPS_PASSWORD before running this script")
 
 ADMIN_EXCLUDE_DIRS = {
     ".venv",

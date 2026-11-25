@@ -8,7 +8,7 @@ from pathlib import Path
 import paramiko
 
 HOST = "76.13.146.52"
-PASSWORD = os.environ.get("VPS_PASSWORD", "F(0qZ+W9CAJ+.Zf1")
+PASSWORD = os.environ.get("VPS_PASSWORD", os.environ.get("FALCON_VPS_PASSWORD", ""))
 OUT = Path(r"E:\ashkanmasoumian-backup\critical_extra")
 OUT.mkdir(parents=True, exist_ok=True)
 

@@ -624,7 +624,7 @@ async def handle_receipt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         reply_markup=await _menu_keyboard(context, user_id),
     )
 
-    from config import ADMIN_IDS
+    from config import NOTIFY_IDS
     from utils.keyboard import admin_order_keyboard
 
     order = await db.get_order(order_id)
@@ -645,7 +645,7 @@ async def handle_receipt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     except Exception:
         shown_card = ""
 
-    for admin_id in ADMIN_IDS:
+    for admin_id in NOTIFY_IDS:
         try:
             card_line = f"💳 کارت اعلام‌شده: <code>{shown_card}</code>\n" if shown_card else ""
             admin_text = (
@@ -671,6 +671,38 @@ async def handle_receipt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 )
         except Exception as exc:
             logger.warning("اطلاع‌رسانی به ادمین %s ناموفق: %s", admin_id, exc)
+
+
+async def send_activation_messages(
+    bot,
+    chat_id: int,
+    text: str,
+    reply_markup=None,
+    direct_link: str | None = None,
+) -> None:
+    """ارسال پیام فعال‌سازی: ابتدا QR کد، سپس متن کانفیگ و منو."""
+    if direct_link:
+        try:
+            png = make_config_qr_png(direct_link)
+            await bot.send_photo(
+                chat_id=chat_id,
+                photo=InputFile(BytesIO(png), filename="falcon-config-qr.png"),
+                caption="📱 <b>QR کد کانفیگ</b>\nبا اسکنر برنامه VPN اسکن کنید.",
+                parse_mode="HTML",
+            )
+        except Exception as exc:
+            logger.warning("ارسال QR کانفیگ ناموفق: %s", exc)
+
+    try:
+        await bot.send_message(
+            chat_id=chat_id,
+            text=text,
+            reply_markup=reply_markup,
+            parse_mode="HTML",
+        )
+    except Exception as exc:
+        logger.warning("ارسال پیام فعال‌سازی ناموفق: %s", exc)
+
 
 
 async def activate_subscription(
@@ -812,27 +844,7 @@ async def activate_subscription(
             volume_label=volume,
         )
     menu = await _menu_keyboard(context, user_id)
-    try:
-        await context.bot.send_message(
-            chat_id=user_id,
-            text=text,
-            reply_markup=menu,
-            parse_mode="HTML",
-        )
-    except Exception as exc:
-        logger.warning("ارسال پیام فعال‌سازی ناموفق: %s", exc)
-
-    if direct_link:
-        try:
-            png = make_config_qr_png(direct_link)
-            await context.bot.send_photo(
-                chat_id=user_id,
-                photo=InputFile(BytesIO(png), filename="falcon-config-qr.png"),
-                caption="📱 <b>QR کد کانفیگ</b>\nبا اسکنر برنامه VPN اسکن کنید.",
-                parse_mode="HTML",
-            )
-        except Exception as exc:
-            logger.warning("ارسال QR کانفیگ ناموفق: %s", exc)
+    await send_activation_messages(context.bot, user_id, text, menu, direct_link)
 
     if is_trial_plan(plan):
         try:

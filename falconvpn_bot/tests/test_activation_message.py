@@ -132,13 +132,23 @@ class _DB:
     async def update_order_payments_status(self, order_id: int, status: str) -> None:
         self.payment_status = (order_id, status)
 
+    async def has_used_trial(self, user_id: int) -> bool:
+        # در این تست‌ها کاربر تازه‌است و دکمهٔ تست رایگان باید نمایش داده شود
+        return False
+
+    async def apply_referral_reward(self, *args, **kwargs):
+        return None
+
 
 class _Marzban:
     def __init__(self, payload: dict) -> None:
         self.payload = payload
         self.created = None
 
-    async def create_fresh_user(self, user_id: int, data_limit_gb: int, days: int, name: str | None = None):
+    async def create_fresh_user(
+            self, user_id: int, data_limit_gb: int, days: int, name: str | None = None,
+            data_limit_bytes: int | None = None,
+        ):
         self.created = (user_id, data_limit_gb, days, name)
         suffix = name or "abcd"
         return f"falcon_{user_id}_{suffix}", self.payload

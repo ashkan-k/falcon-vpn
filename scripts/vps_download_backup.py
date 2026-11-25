@@ -8,7 +8,7 @@ from pathlib import Path
 import paramiko
 
 HOST = "76.13.146.52"
-PASSWORD = os.environ.get("VPS_PASSWORD", "F(0qZ+W9CAJ+.Zf1")
+PASSWORD = os.environ.get("VPS_PASSWORD", os.environ.get("FALCON_VPS_PASSWORD", ""))
 REMOTE = "/tmp/ashkanmasoumian-full-20261124_192155.tar.gz"
 OUT_DIR = Path(r"E:\ashkanmasoumian-backup\20261124_192155")
 OUT_DIR.mkdir(parents=True, exist_ok=True)

@@ -1,12 +1,14 @@
 """جمع‌آوری جزئیات نصب برای پرامپت بازگردانی — خروجی در E:\\ashkanmasoumian-backup\\RESTORE_FACTS"""
 from __future__ import annotations
 
+import os
+
 from pathlib import Path
 
 import paramiko
 
 HOST = "76.13.146.52"
-PASSWORD = "F(0qZ+W9CAJ+.Zf1"
+PASSWORD = os.environ.get("FALCON_VPS_PASSWORD", "")
 OUT = Path(r"E:\ashkanmasoumian-backup\RESTORE_FACTS")
 OUT.mkdir(parents=True, exist_ok=True)
 

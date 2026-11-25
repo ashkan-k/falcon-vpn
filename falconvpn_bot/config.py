@@ -22,6 +22,12 @@ ADMIN_IDS: list[int] = [
     int(x.strip()) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip()
 ]
 
+# گیرندگان اعلان‌ها (خطا/سفارش/رسید). پیش‌فرض همان ADMIN_IDS است؛
+# با NOTIFY_IDS در .env می‌توان چند گیرندهٔ جدا معرفی کرد.
+NOTIFY_IDS: list[int] = [
+    int(x.strip()) for x in os.getenv("NOTIFY_IDS", "").split(",") if x.strip()
+] or list(ADMIN_IDS)
+
 # عضویت اجباری کانال (ربات باید ادمین کانال باشد)
 CHANNEL_USERNAME = (os.getenv("CHANNEL_USERNAME") or "FalconVPNs").lstrip("@").strip()
 CHANNEL_URL = (os.getenv("CHANNEL_URL") or f"https://t.me/{CHANNEL_USERNAME}").strip()

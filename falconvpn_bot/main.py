@@ -18,6 +18,7 @@ from telegram.ext import (
 
 from config import (
     ADMIN_IDS,
+    NOTIFY_IDS,
     DB_PATH,
     MARZBAN_PASSWORD,
     MARZBAN_URL,
@@ -53,6 +54,9 @@ def _pid_alive(pid: int) -> bool:
         return False
     except PermissionError:
         return True
+    except SystemError:
+        # ویندوز/پایتون ۳.۱۰ برای PID ناموجود SystemError می‌دهد
+        return False
     except OSError:
         return False
     return True
@@ -137,7 +141,7 @@ async def on_error(update: object, context) -> None:
     """مدیریت خطاهای مدیریت نشده"""
     logger.exception("خطای مدیریت نشده: %s | error=%s", update, context.error)
 
-    for admin_id in ADMIN_IDS:
+    for admin_id in NOTIFY_IDS:
         try:
             await context.bot.send_message(
                 chat_id=admin_id,

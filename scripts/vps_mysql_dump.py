@@ -3,7 +3,7 @@ import paramiko
 import time
 
 HOST = "76.13.146.52"
-PASSWORD = "F(0qZ+W9CAJ+.Zf1"
+PASSWORD = os.environ.get("FALCON_VPS_PASSWORD", "")
 MYSQL_PWD = "Ashk@n123456789"
 OUT = Path(r"E:\ashkanmasoumian-backup\critical_extra")
 OUT.mkdir(parents=True, exist_ok=True)
