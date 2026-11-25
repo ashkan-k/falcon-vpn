@@ -68,3 +68,8 @@ falconvpn_bot/.git.bak_nested/
 
 _falconvpn_bot_git_backup/
 
+# local run artifacts
+logs/
+*.db-wal
+*.db-shm
+
