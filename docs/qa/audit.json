@@ -1,0 +1,195 @@
+{
+  "generatedAt": "2026-11-23T11:59:31.785Z",
+  "ids": {
+    "request": 55,
+    "complaint": 23,
+    "customer": 15
+  },
+  "results": [
+    {
+      "page": "dashboard",
+      "label": "Ù†Ù…Ø§ÛŒ Ú©Ù„ÛŒ",
+      "rows": 6,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 2396
+    },
+    {
+      "page": "requests",
+      "label": "Ø¯Ø±Ø®ÙˆØ§Ø³Øªâ€ŒÙ‡Ø§",
+      "rows": 10,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 2236
+    },
+    {
+      "page": "complaints",
+      "label": "Ø´Ú©Ø§ÛŒØ§Øª",
+      "rows": 10,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 2030
+    },
+    {
+      "page": "customers",
+      "label": "Ù…Ø´ØªØ±ÛŒØ§Ù†",
+      "rows": 10,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 1498
+    },
+    {
+      "page": "calls",
+      "label": "ØªÙ…Ø§Ø³â€ŒÙ‡Ø§",
+      "rows": 10,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 2426
+    },
+    {
+      "page": "ivr",
+      "label": "ØªÙ„ÙÙ† Ú¯ÙˆÛŒØ§",
+      "rows": 0,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 2263
+    },
+    {
+      "page": "surveys",
+      "label": "Ù†Ø¸Ø±Ø³Ù†Ø¬ÛŒ",
+      "rows": 10,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 1789
+    },
+    {
+      "page": "reports",
+      "label": "Ú¯Ø²Ø§Ø±Ø´â€ŒÙ‡Ø§",
+      "rows": 12,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 1880
+    },
+    {
+      "page": "kpi",
+      "label": "Ø´Ø§Ø®Øµ",
+      "rows": 9,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 2588
+    },
+    {
+      "page": "users",
+      "label": "Ú©Ø§Ø±Ø¨Ø±Ø§Ù†",
+      "rows": 8,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 2155
+    },
+    {
+      "page": "audit",
+      "label": "Ù„Ø§Ú¯",
+      "rows": 10,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 2257
+    },
+    {
+      "page": "retention",
+      "label": "Ù†Ú¯Ù‡Ø¯Ø§Ø±ÛŒ",
+      "rows": 6,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 2053
+    },
+    {
+      "page": "settings",
+      "label": "ØªÙ†Ø¸ÛŒÙ…Ø§Øª",
+      "rows": 0,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 1943
+    },
+    {
+      "page": "compliance",
+      "label": "Ù†Ù‚Ø´Ù‡ Ø§Ù†Ø·Ø¨Ø§Ù‚",
+      "rows": 12,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 3877
+    },
+    {
+      "page": "knowledge",
+      "label": "Ù¾Ø§ÛŒÚ¯Ø§Ù‡ Ø¯Ø§Ù†Ø´",
+      "rows": 0,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 3485
+    },
+    {
+      "page": "workforce",
+      "label": "Ù…Ù†Ø§Ø¨Ø¹ Ø§Ù†Ø³Ø§Ù†ÛŒ",
+      "rows": 6,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 1740
+    },
+    {
+      "page": "outsourcing",
+      "label": "Ø¨Ø±ÙˆÙ†â€ŒØ³Ù¾Ø§Ø±ÛŒ",
+      "rows": 2,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 1698
+    },
+    {
+      "page": "detail-request",
+      "label": "Ø¬Ø²Ø¦ÛŒØ§Øª request #55",
+      "rows": 0,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 1178,
+      "hasContent": true
+    },
+    {
+      "page": "detail-complaint",
+      "label": "Ø¬Ø²Ø¦ÛŒØ§Øª complaint #23",
+      "rows": 0,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 1045,
+      "hasContent": true
+    },
+    {
+      "page": "detail-customer",
+      "label": "Ø¬Ø²Ø¦ÛŒØ§Øª customer #15",
+      "rows": 0,
+      "serverError": false,
+      "consoleErrors": [],
+      "httpErrors": [],
+      "textLen": 2320,
+      "hasContent": true
+    }
+  ],
+  "consoleErrors": [],
+  "failed": []
+}

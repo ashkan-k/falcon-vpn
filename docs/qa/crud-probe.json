@@ -1,0 +1,85 @@
+{
+  "results": [
+    {
+      "name": "ورود به سامانه",
+      "ok": true,
+      "detail": "http://127.0.0.1:5174/crm/dashboard"
+    },
+    {
+      "name": "ثبت تماس ← ردیف اول جدول",
+      "ok": true,
+      "detail": "highlighted=1"
+    },
+    {
+      "name": "ثبت درخواست ← دیده‌شدن در جدول",
+      "ok": true,
+      "detail": "highlighted=1"
+    },
+    {
+      "name": "ثبت شکایت ← دیده‌شدن در جدول",
+      "ok": true,
+      "detail": "highlighted=1"
+    },
+    {
+      "name": "ثبت مشتری ← دیده‌شدن در جدول",
+      "ok": true,
+      "detail": "highlighted=1"
+    },
+    {
+      "name": "ویرایش مشتری ← ذخیره و نمایش",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ثبت مقاله پایگاه دانش ← ابتدای فهرست",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ویرایش مقاله ← وضعیت پیش‌نویس",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "بایگانی مقاله پایگاه دانش",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ویرایش خودارزیابی AML",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "تغییر وضعیت اقدام اصلاحی",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ثبت کاربر جدید",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ذخیرهٔ تنظیمات",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ویرایش منوی تلفن گویا",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "تغییر وضعیت درخواست از صفحهٔ جزئیات",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "عملیات صفحهٔ جزئیات شکایت",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "errs": []
+}
