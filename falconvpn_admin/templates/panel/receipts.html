@@ -8,18 +8,41 @@
     <p class="page-subtitle">صف بررسی رسید کارت‌به‌کارت</p>
   </div>
 </div>
+
+{% comment %}تب‌های دامنهٔ رسیدها{% endcomment %}
+<div class="receipt-scope">
+  <a class="receipt-scope__item{% if not show_all %} is-active{% endif %}"
+     href="{% url 'panel:receipts' %}">در انتظار بررسی
+    <span>{{ total_pending|fa }}</span>
+  </a>
+  <a class="receipt-scope__item{% if show_all %} is-active{% endif %}"
+     href="{% url 'panel:receipts' %}?scope=all">همهٔ رسیدها
+    <span>{{ total_all|fa }}</span>
+  </a>
+</div>
+
 <div class="receipt-grid">
   {% for o in page_obj %}
   <div class="card">
-    <a href="{% url 'panel:order_detail' o.id %}">
-      {% if o.receipt_file %}
-      <div class="receipt-thumb" style="height:180px"><img src="/falcon-media/receipts/{{ o.receipt_file }}" alt="رسید"></div>
-      {% endif %}
+    {% if o.receipt_file %}
+    <a href="/falcon-media/receipts/{{ o.receipt_file }}" target="_blank" rel="noopener"
+       class="receipt-thumb receipt-thumb-grid" title="مشاهدهٔ اندازهٔ کامل رسید">
+      <img src="/falcon-media/receipts/{{ o.receipt_file }}" alt="رسید سفارش {{ o.id }}" loading="lazy">
+      <span class="receipt-thumb-badge">نمایش کامل</span>
     </a>
+    {% else %}
+    <a href="{% url 'panel:order_detail' o.id %}" class="receipt-thumb receipt-thumb-grid receipt-thumb-empty">بدون تصویر</a>
+    {% endif %}
     <div class="card-body">
       <div class="flex items-center justify-between mb-16">
         <strong>سفارش #{{ o.id|fa }}</strong>
+        {% if o.status == 'awaiting_review' %}
         <span class="badge badge-warning">بررسی</span>
+        {% elif o.status == 'paid' %}
+        <span class="badge badge-success">پرداخت‌شده</span>
+        {% else %}
+        <span class="badge">{{ o.status }}</span>
+        {% endif %}
       </div>
       <div class="text-muted" style="font-size:13px;line-height:1.9">
         <div>کاربر <a href="{% url 'panel:user_detail' o.user_id %}">{{ o.user_id|fa }}</a></div>
@@ -39,7 +62,13 @@
     </div>
   </div>
   {% empty %}
-  <div class="empty-state"><p>رسید در انتظار بررسی نیست.</p></div>
+  <div class="empty-state">
+    {% if show_all %}
+    <p>هنوز هیچ رسیدی ثبت نشده است.</p>
+    {% else %}
+    <p>رسید در انتظار بررسی نیست. برای دیدن رسیدهای قبلی «همهٔ رسیدها» را بزنید.</p>
+    {% endif %}
+  </div>
   {% endfor %}
 </div>
 {% include "panel/includes/pagination.html" %}

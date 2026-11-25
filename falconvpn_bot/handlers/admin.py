@@ -167,12 +167,12 @@ async def admin_pending(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 async def approve_order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """تایید پرداخت و فعال‌سازی اشتراک"""
     query = update.callback_query
-    await query.answer()
-
     if not is_admin(update.effective_user.id):
         await query.answer("⛔ دسترسی ندارید", show_alert=True)
         return
 
+
+    await query.answer()
     order_id = int(query.data.split(":", 1)[1])
     db = context.bot_data["db"]
     order = await db.get_order(order_id)
@@ -193,12 +193,12 @@ async def approve_order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 async def reject_order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """رد سفارش"""
     query = update.callback_query
-    await query.answer()
-
     if not is_admin(update.effective_user.id):
         await query.answer("⛔ دسترسی ندارید", show_alert=True)
         return
 
+
+    await query.answer()
     order_id = int(query.data.split(":", 1)[1])
     db = context.bot_data["db"]
     order = await db.get_order(order_id)
@@ -229,11 +229,11 @@ async def reject_order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 async def ban_user(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """مسدود کردن کاربر"""
     query = update.callback_query
-    await query.answer()
-
     if not is_admin(update.effective_user.id):
+        await query.answer("⛔ دسترسی ندارید", show_alert=True)
         return
 
+    await query.answer()
     target_id = int(query.data.split(":", 1)[1])
     db = context.bot_data["db"]
     await db.ban_user(target_id)
@@ -243,11 +243,11 @@ async def ban_user(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def unban_user(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """رفع مسدودی کاربر"""
     query = update.callback_query
-    await query.answer()
-
     if not is_admin(update.effective_user.id):
+        await query.answer("⛔ دسترسی ندارید", show_alert=True)
         return
 
+    await query.answer()
     target_id = int(query.data.split(":", 1)[1])
     db = context.bot_data["db"]
     await db.unban_user(target_id)

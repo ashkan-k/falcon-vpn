@@ -1654,6 +1654,96 @@ a.tab-item, a.tab-item:hover { opacity: 1; text-decoration: none; }
   opacity: 0.9;
 }
 
+/* رسید: تصویر تمام‌عرض کارت (صفحهٔ رسیدها) */
+.receipt-thumb-grid {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 210px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  overflow: hidden;
+}
+.receipt-thumb-grid img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;   /* کل رسید دیده شود، نه فقط یک برش */
+  display: block;
+}
+.receipt-thumb-badge {
+  position: absolute;
+  inset-inline-end: 8px;
+  bottom: 8px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: #fff;
+  background: rgba(13, 17, 23, 0.72);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.receipt-thumb-grid:hover .receipt-thumb-badge {
+  opacity: 1;
+}
+/* رسید: تب‌های دامنه */
+.receipt-scope {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.receipt-scope__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  text-decoration: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.receipt-scope__item span {
+  display: inline-flex;
+  min-width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--bg);
+  color: var(--muted);
+}
+.receipt-scope__item:hover {
+  background: var(--bg);
+  text-decoration: none;
+}
+.receipt-scope__item.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.receipt-scope__item.is-active span {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+.receipt-thumb-grid.receipt-thumb-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 210px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 /* ============ Subscription Box ============ */
 .subscription-box {
   background: var(--bg);

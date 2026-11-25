@@ -1016,14 +1016,25 @@ def order_delete(request, order_id: int):
 
 @staff_required
 def receipts_list(request):
-    qs = (
-        Order.objects.filter(status="awaiting_review")
-        .exclude(receipt_file__isnull=True)
-        .exclude(receipt_file="")
-    )
+    scope = (request.GET.get("scope") or "pending").strip().lower()
+    show_all = scope == "all"
+
+    qs = Order.objects.exclude(receipt_file__isnull=True).exclude(receipt_file="")
+    if not show_all:
+        qs = qs.filter(status="awaiting_review")
+    qs = qs.order_by("-created_at", "-id")
+
     page_obj = Paginator(qs, 12).get_page(request.GET.get("page"))
     ctx = _base_ctx("receipts")
     ctx["page_obj"] = page_obj
+    ctx["scope"] = scope
+    ctx["show_all"] = show_all
+    ctx["total_all"] = Order.objects.exclude(receipt_file__isnull=True).exclude(
+        receipt_file=""
+    ).count()
+    ctx["total_pending"] = Order.objects.filter(status="awaiting_review").exclude(
+        receipt_file__isnull=True
+    ).exclude(receipt_file="").count()
     return render(request, "panel/receipts.html", ctx)
 
 
