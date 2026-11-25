@@ -12,15 +12,14 @@ import { CallsPage } from './pages/calls'
 import { IvrPage } from './pages/ivr'
 import { SurveysPage } from './pages/surveys'
 import { ReportsPage } from './pages/reports'
-import { KpiPage } from './pages/kpi'
 import { UsersPage } from './pages/users'
 import { AuditPage } from './pages/audit'
-import { RetentionPage } from './pages/retention'
-import { SettingsPage } from './pages/settings'
 import { CompliancePage } from './pages/compliance'
+import { SettingsPage } from './pages/settings'
 import { KnowledgePage } from './pages/knowledge'
 import { WorkforcePage } from './pages/workforce'
 import { OutsourcingPage } from './pages/outsourcing'
+import { IntegrationsPage } from './pages/integrations'
 
 const PAGES: Record<string, ComponentType> = {
   dashboard: DashboardPage,
@@ -31,15 +30,18 @@ const PAGES: Record<string, ComponentType> = {
   ivr: IvrPage,
   surveys: SurveysPage,
   reports: ReportsPage,
-  kpi: KpiPage,
+  // شاخص‌های عملیاتی به تبِ «گزارش‌ها» منتقل شد (لینک قدیمی همچنان کار می‌کند)
+  kpi: ReportsPage,
   users: UsersPage,
   audit: AuditPage,
-  retention: RetentionPage,
+  // نگهداری سوابق به تبِ «نقشه انطباق» منتقل شد
+  retention: CompliancePage,
   settings: SettingsPage,
   compliance: CompliancePage,
   knowledge: KnowledgePage,
   workforce: WorkforcePage,
   outsourcing: OutsourcingPage,
+  integrations: IntegrationsPage,
 }
 
 function keyFromPath(pathname: string): string {  const raw = pathname.replace(/^\/crm\/?/, '').split(/[/?#]/)[0] || ''

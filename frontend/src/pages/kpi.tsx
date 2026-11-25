@@ -14,7 +14,7 @@ const categoryLabels: Record<string, string> = {
   complaint: 'شکایت',
 }
 
-export function KpiPage() {
+export function KpiBody({ embedded = false }: { embedded?: boolean }) {
   const { toast } = useApp()
   const [data, setData] = useState<any>({ items: [], by_type: [] })
   const [category, setCategory] = useState('')
@@ -109,4 +109,8 @@ export function KpiPage() {
       </Card>
     </div>
   )
+}
+
+export function KpiPage() {
+  return <KpiBody />
 }

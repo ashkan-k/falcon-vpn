@@ -47,16 +47,19 @@ docs/       گزارش‌های تحویل، تست‌های دستی، ویدی
 | کلیات | `/crm/dashboard` |
 | ارتباط با مشتری | `/crm/requests` · `/crm/complaints` · `/crm/customers` |
 | مرکز تماس | `/crm/calls` · `/crm/ivr` · `/crm/surveys` |
-| گزارش و تحلیل | `/crm/reports` · `/crm/kpi` |
+| گزارش و تحلیل | `/crm/reports` (شامل تب «شاخص‌های عملیاتی») |
 | حاکمیت | `/crm/knowledge` · `/crm/workforce` · `/crm/outsourcing` |
-| مدیریت | `/crm/users` · `/crm/audit` · `/crm/settings` · `/crm/retention` · `/crm/compliance` |
+| مدیریت و انطباق | `/crm/users` · `/crm/audit` · `/crm/integrations` · `/crm/settings` · `/crm/compliance` (شامل تب «نگهداری سوابق») |
 
 ## آزمون‌های خودکار
 
 ```bash
 node .tools/api-crud2.mjs     # ۴۰ تست CRUD از طریق API
 node .tools/crud-probe.mjs    # ۱۶ سناریو CRUD از طریق رابط کاربری
-node .tools/ui-probe.mjs      # اسکن ۱۷ صفحه برای خطا و متن لاتین
+node .tools/ui-sweep.mjs      # پیمایش ۱۶ صفحه + کلیک روی اکشن‌ها (۳۳ سنجه)
+node .tools/export-test.mjs   # ۴۲ تست خروجی اکسل/PDF/CSV
+node .tools/novatel-test.mjs  # ۱۱ تست اتصال نواتل (وب‌هوک، ضبط، کلیک‌تو‌دایال، همگام‌سازی)
+node .tools/clause-audit.mjs  # شاهد داده برای ۳۰ بند شاپرک
 node .tools/date-scan.mjs     # اسکن تاریخ میلادی
 node .tools/latin-scan.mjs    # اسکن واژه‌های انگلیسی در همهٔ صفحه‌ها و تب‌ها
 ```

@@ -22,7 +22,7 @@ function periodLabel(months: number) {
   return `${fa(Math.floor(months / 12))} سال و ${fa(months % 12)} ماه`
 }
 
-export function RetentionPage() {
+export function RetentionBody({ embedded = false }: { embedded?: boolean }) {
   const { toast } = useApp()
   const [items, setItems] = useState<any[]>([])
   const [detail, setDetail] = useState<any | null>(null)
@@ -176,4 +176,8 @@ export function RetentionPage() {
       </Modal>
     </div>
   )
+}
+
+export function RetentionPage() {
+  return <RetentionBody />
 }

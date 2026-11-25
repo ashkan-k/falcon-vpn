@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PageHead, TITLES } from '../admin/layout'
-import { Badge, Btn, Card, CardHead, DataTable, Input, Modal, Ring, StatStrip } from '../components/ui'
+import { Badge, Btn, Card, CardHead, DataTable, Input, Modal, Ring, StatStrip, Tabs } from '../components/ui'
+import { ExportMenu } from '../components/ExportMenu'
 import { Icon } from '../components/icons'
 import { apiGet, apiMutate, apiUpload, downloadFile } from '../lib/api'
+import { RetentionBody } from './retention'
 import { useApp } from '../lib/store'
 import { fa, faNum } from '../lib/labels'
 import { formatJalaliDate } from '../lib/jalali'
@@ -26,6 +28,7 @@ const STATUS: Record<string, { l: string; tone: string }> = {
 }
 
 export function CompliancePage() {
+  const [tab, setTab] = useState<'clauses' | 'retention'>('clauses')
   const { toast, nav } = useApp()
   const navigate = useNavigate()
   const [items, setItems] = useState<any[]>([])
@@ -136,9 +139,18 @@ export function CompliancePage() {
       <PageHead
         title="نقشه انطباق شاپرک"
         sub="مطابقت ۳۰ بند مستند «الزامات مرکز تماس» شاپرک با ماژول‌های پیاده‌سازی‌شده"
-        actions={<Btn v="outline" s="sm" icon="refresh" onClick={load}>تازه‌سازی</Btn>}
+        actions={<><ExportMenu dataset="compliance" label="گزارش انطباق" /><Btn v="outline" s="sm" icon="refresh" onClick={load}>تازه‌سازی</Btn></>}
       />
 
+      <Tabs v={tab} set={(v) => setTab(v as 'clauses' | 'retention')} opts={[
+        { v: 'clauses', l: 'بندهای الزامات' },
+        { v: 'retention', l: 'نگهداری سوابق' },
+      ]} />
+
+      {tab === 'retention' && <RetentionBody embedded />}
+
+      {tab === 'clauses' && (
+      <>
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
         <Card className="flex items-center gap-4 lg:col-span-1">
           <Ring v={percentValue} size={92} label={loading && !items.length ? '—' : `${faNum(Math.round(percentValue))}٪`} sub="پوشش" />
@@ -355,6 +367,8 @@ export function CompliancePage() {
           </div>
         )}
       </Modal>
+      </>
+      )}
     </div>
   )
 }

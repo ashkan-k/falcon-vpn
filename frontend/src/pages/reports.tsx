@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { PageHead } from '../admin/layout'
-import { Badge, Btn, Card, CardHead, Segmented, DataTable } from '../components/ui'
+import { Badge, Btn, Card, CardHead, Segmented, DataTable, Tabs } from '../components/ui'
+import { ExportMenu } from '../components/ExportMenu'
 import { BarChart, LineChart, Donut } from '../components/charts'
 import { Icon } from '../components/icons'
 import { apiGet, downloadFile } from '../lib/api'
+import { KpiBody } from './kpi'
 import { useApp } from '../lib/store'
 import { fa, faNum, percent, REQUEST_TYPE_LABELS, labelOf } from '../lib/labels'
 
@@ -15,6 +17,7 @@ export function ReportsPage() {
   const [series, setSeries] = useState<any[]>([])
   const [summary, setSummary] = useState<any>({})
   const [loading, setLoading] = useState(true)
+  const [tab, setTab] = useState<'periodic' | 'kpi'>('periodic')
 
   const load = () => {
     setLoading(true)
@@ -39,11 +42,20 @@ export function ReportsPage() {
         actions={
           <>
             <Btn v="outline" s="sm" icon="refresh" onClick={load}>تازهمسازی</Btn>
-            <Btn s="sm" icon="download" onClick={() => { void downloadFile(`/reports/export?from=&to=`, 'crm-report.csv').then(() => toast('خروجی CSV دانلود شد')).catch((e) => toast(e.message, 'dan')) }}>خروجی CSV</Btn>
+            <ExportMenu dataset="reports" params={{ range, group_by: groupBy, type }} label="خروجی" />
           </>
         }
       />
 
+      <Tabs v={tab} set={(v) => setTab(v as 'periodic' | 'kpi')} opts={[
+        { v: 'periodic', l: 'گزارش دوره‌ای' },
+        { v: 'kpi', l: 'شاخص‌های عملیاتی' },
+      ]} />
+
+      {tab === 'kpi' && <KpiBody embedded />}
+
+      {tab === 'periodic' && (
+      <>
       <Card className="bg-side text-sideink !border-sideline">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-2 text-[11.5px] font-bold text-white"><Icon n="filter" s={15} c="text-accb" /> فیلترهای گزارش</span>
@@ -129,6 +141,8 @@ export function ReportsPage() {
           ))}
         </div>
       </Card>
+      </>
+      )}
     </div>
   )
 }

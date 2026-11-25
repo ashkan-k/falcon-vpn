@@ -32,6 +32,8 @@ class AdminController extends Controller
             'twofa' => (bool) $u->twofa_enabled,
             'last_login_at' => $u->last_login_at,
             'permissions' => $u->permissions(),
+            'custom_perms' => $u->hasCustomPermissions(),
+            'role_permissions' => $u->rolePermissions(),
             'hue' => ($u->id * 47) % 360,
         ])]);
     }
@@ -62,13 +64,41 @@ class AdminController extends Controller
             'status' => ['sometimes', 'string', 'max:20'],
             'mobile' => ['sometimes', 'nullable', 'string', 'max:20'],
             'twofa_enabled' => ['sometimes', 'boolean'],
+            'permissions' => ['sometimes', 'nullable', 'array'],
+            'permissions.*' => ['string', 'in:'.implode(',', User::MODULES)],
         ]);
 
         $user = User::findOrFail($id);
+        $perms = $request->input('permissions');
+        unset($data['permissions']);
+
         $user->update($data);
+
+        if ($request->has('permissions')) {
+            // نقش «مدیر ارشد» همیشه دسترسی کامل دارد و قابل محدودسازی نیست
+            if ($user->role === 'super_admin') {
+                $user->permission_overrides = null;
+            } else {
+                $user->permission_overrides = $perms === null ? null : array_values(array_unique($perms));
+            }
+            $user->save();
+
+            $audit->log(
+                'تغییر ماتریس دسترسی',
+                'کاربر',
+                $user->email,
+                $request,
+                ['permissions' => $user->permissions()]
+            );
+        }
+
         $audit->log('ویرایش کاربر', 'کاربر', $user->email, $request, $data);
 
-        return $this->ok($user);
+        return $this->ok([
+            'id' => $user->id,
+            'permissions' => $user->permissions(),
+            'custom_perms' => $user->hasCustomPermissions(),
+        ]);
     }
 
     /* ================= audit log ================= */
@@ -123,11 +153,17 @@ class AdminController extends Controller
      */
     public function compliance(): JsonResponse
     {
+        return $this->ok($this->complianceData());
+    }
+
+    /** دادهٔ نقشهٔ انطباق — مشترک بین صفحه و خروجی اکسل/PDF */
+    public function complianceData(): array
+    {
         $items = [
             ['clause' => '۵-۱-۱', 'title' => 'اطمینان از اجرای کامل فرآیند ثبت، پیگیری و حل مشکلات مشتریان تا حصول نتیجه نهایی', 'module' => 'requests', 'status' => 'implemented', 'evidence' => 'گردش کار درخواست‌ها، تاریخچه تغییرات، وضعیت حل‌شده/بسته‌شده و پایش SLA'],
-            ['clause' => '۵-۱-۲', 'title' => 'ضبط تمامی مکالمات کارشناسان مرکز تماس و نگهداری حداقل یک‌سالهٔ آن‌ها', 'module' => 'calls', 'status' => 'partial', 'evidence' => 'مسیر فایل ضبط و مهلت نگهداری یک‌ساله در جدول تماس‌ها ثبت می‌شود؛ اتصال به PBX واقعی خارج از محدودهٔ این سامانه است'],
+            ['clause' => '۵-۱-۲', 'title' => 'ضبط تمامی مکالمات کارشناسان مرکز تماس و نگهداری حداقل یک‌سالهٔ آن‌ها', 'module' => 'calls', 'status' => 'partial', 'evidence' => 'دریافت خودکار فایل ضبط از مرکز تماس نواتل در پایان هر مکالمه، ذخیرهٔ امن و مهلت نگهداری یک‌سالهٔ قابل پایش'],
             ['clause' => '۵-۱-۳', 'title' => 'مستند کانال‌های ارتباطی با مشتریان و فلوچارت ارائهٔ خدمات از برقراری تماس تا رفع مشکل', 'module' => 'knowledge', 'status' => 'implemented', 'evidence' => 'کاتالوگ ۶ کانال ارتباطی با SLA، ساعت دسترسی و مسئول هر کانال'],
-            ['clause' => '۵-۱-۴', 'title' => 'نگهداری سوابق درخواست‌ها و خدمات ارائه‌شده به تفکیک نوع، حداقل دو سال در سامانه CRM', 'module' => 'requests', 'status' => 'implemented', 'evidence' => 'سیاست نگهداری ۲۴ ماهه، فیلتر بازهٔ تاریخ و خروجی CSV قابل گزارش‌گیری'],
+            ['clause' => '۵-۱-۴', 'title' => 'نگهداری سوابق درخواست‌ها و خدمات ارائه‌شده به تفکیک نوع، حداقل دو سال در سامانه CRM', 'module' => 'requests', 'status' => 'implemented', 'evidence' => 'سیاست نگهداری ۲۴ ماهه، فیلتر بازهٔ تاریخ و خروجی اکسل/PDF/CSV'],
             ['clause' => '۵-۱-۵', 'title' => 'پاسخگویی و رفع مشکلات مشتریان در مهلت کمتر از ۲۴ ساعت و نظارت بر اجرای آن', 'module' => 'complaints', 'status' => 'implemented', 'evidence' => 'SLA پاسخ اولیه و حل نهایی، وضعیت نقض SLA و مسیر ارجاع به سطح بالاتر'],
             ['clause' => '۵-۱-۶', 'title' => 'گزارش درخواست‌های بی‌پاسخ پس از مهلت، تحلیل و ارجاع به بالاترین سطح اجرایی و نگهداری یک‌ساله', 'module' => 'reports', 'status' => 'implemented', 'evidence' => 'گزارش‌های دوره‌ای، شاخص نقض SLA و اقدامات اصلاحی ثبت‌شده'],
             ['clause' => '۵-۱-۷', 'title' => 'پایگاه دانش مرکز تماس شامل دسته‌بندی درخواست‌ها، نحوهٔ ارجاع، پاسخگویی، پیگیری و راهکار رفع مشکل', 'module' => 'knowledge', 'status' => 'implemented', 'evidence' => 'پایگاه دانش ۱۰ مقاله‌ای با دسته‌بندی، سطح ارجاع، کلیدواژه و شمارش استفاده'],
@@ -142,12 +178,12 @@ class AdminController extends Controller
             ['clause' => '۵-۳-۱', 'title' => 'سنجش رضایت مشتریان از کارشناسان مرکز تماس و نگهداری سوابق یک‌ساله', 'module' => 'surveys', 'status' => 'implemented', 'evidence' => 'نظرسنجی پایان تماس با امتیاز ۱ تا ۵ و تفکیک بر حسب کارشناس'],
             ['clause' => '۵-۳-۲', 'title' => 'فرآیند سیستمی مدیریت دانش مرکز تماس شامل علل بروز مشکل و راهکارهای رفع آن', 'module' => 'knowledge', 'status' => 'implemented', 'evidence' => 'مقاله‌های پایگاه دانش با فیلد مشکل، راهکار و سطح ارجاع'],
             ['clause' => '۵-۳-۳', 'title' => 'اقدامات اصلاحی و پیشگیرانه برای کاهش نرخ تماس‌های از دست رفته و میانگین زمان پاسخ با نگهداری یک‌ساله', 'module' => 'knowledge', 'status' => 'implemented', 'evidence' => 'فهرست اقدامات اصلاحی با مسئول، مهلت، وضعیت و نتیجه'],
-            ['clause' => '۶-۱', 'title' => 'تلفن گویا با دسته‌بندی مناسب به منظور سنجش رضایت مشتریان', 'module' => 'ivr', 'status' => 'implemented', 'evidence' => 'منوی ۷ گزینه‌ای با گزینهٔ نظرسنجی و آمار استفاده'],
-            ['clause' => '۶-۲', 'title' => 'تعریف و راه‌اندازی گزینهٔ اختصاصی ثبت شکایت در تلفن گویا', 'module' => 'ivr', 'status' => 'implemented', 'evidence' => 'کلید ۳ با ثبت واقعی شکایت و ایجاد پروندهٔ CRM'],
+            ['clause' => '۶-۱', 'title' => 'تلفن گویا با دسته‌بندی مناسب به منظور سنجش رضایت مشتریان', 'module' => 'ivr', 'status' => 'implemented', 'evidence' => 'منوی ۸ گزینه‌ای دسته‌بندی‌شده با کلید ۸ «نظرسنجی رضایت» و آمار استفادهٔ هر گزینه'],
+            ['clause' => '۶-۲', 'title' => 'تعریف و راه‌اندازی گزینهٔ اختصاصی ثبت شکایت در تلفن گویا', 'module' => 'ivr', 'status' => 'implemented', 'evidence' => 'کلید ۳ «ثبت شکایت» با ایجاد هم‌زمان درخواست و پروندهٔ شکایت در CRM'],
             ['clause' => '۶-۳', 'title' => 'سامانه CRM برای ثبت و پیگیری درخواست‌ها، تعیین مسئول پاسخ و ارجاع به سطح بالاتر در صورت عدم رفع در مهلت', 'module' => 'requests', 'status' => 'implemented', 'evidence' => 'تخصیص کارشناس، وضعیت ارجاع‌شده و پیگیری توسط مدیر'],
-            ['clause' => '۶-۴', 'title' => 'گزارش‌های مدیریت صف، درخواست‌ها، تماس‌های بی‌پاسخ، زمان پاسخ و رفع، رضایت، عملکرد و شکایات با دادهٔ یک سال اخیر', 'module' => 'reports', 'status' => 'implemented', 'evidence' => 'گزارش‌های دوره‌ای سال/ماه/هفته/روز/ساعت و خروجی CSV'],
+            ['clause' => '۶-۴', 'title' => 'گزارش‌های مدیریت صف، درخواست‌ها، تماس‌های بی‌پاسخ، زمان پاسخ و رفع، رضایت، عملکرد و شکایات با دادهٔ یک سال اخیر', 'module' => 'reports', 'status' => 'implemented', 'evidence' => 'گزارش‌های دوره‌ای سال/ماه/هفته/روز/ساعت و خروجی اکسل/PDF/CSV'],
             ['clause' => '۶-۵', 'title' => 'تحلیل ماهانهٔ گزارش‌های صف برای بهینه‌سازی فرآیند و افزایش رضایت با ثبت اقدامات و نگهداری یک‌ساله', 'module' => 'knowledge', 'status' => 'implemented', 'evidence' => 'اقدامات اصلاحی ماهانه با منبع گزارش، مسئول و نتیجه'],
-            ['clause' => '۶-۶', 'title' => 'تجهیز مرکز تماس به‌گونه‌ای که مدت انتظار در صف به حداقل زمان ممکن کاهش یابد', 'module' => 'kpi', 'status' => 'implemented', 'evidence' => 'شاخص زمان انتظار، نرخ تماس از دست رفته و اقدامات بهبود'],
+            ['clause' => '۶-۶', 'title' => 'تجهیز مرکز تماس به‌گونه‌ای که مدت انتظار در صف به حداقل زمان ممکن کاهش یابد', 'module' => 'reports', 'status' => 'implemented', 'evidence' => 'شاخص زمان انتظار، نرخ تماس از دست رفته و اقدامات بهبود'],
             ['clause' => '۶-۷', 'title' => 'ثبت و سنجش رضایت مشتریان از کارشناسان در پایان هر تماس و پیگیری عدم رضایت', 'module' => 'surveys', 'status' => 'implemented', 'evidence' => 'نظرسنجی متصل به تماس و کارشناس + وضعیت پیگیری نارضایتی'],
             ['clause' => '۷-۱', 'title' => 'مسئولیت مرکز تماس و سامانه CRM برون‌سپاری‌شده بر عهدهٔ شرکت پرداخت‌یار', 'module' => 'outsourcing', 'status' => 'implemented', 'evidence' => 'ثبت دامنهٔ برون‌سپاری و مسئولیت شرکت در قراردادها'],
             ['clause' => '۷-۲', 'title' => 'رعایت تمامی الزامات مستند حاضر توسط پیمانکار مرکز تماس', 'module' => 'outsourcing', 'status' => 'implemented', 'evidence' => 'الزامات قراردادی و ارزیابی انطباق پیمانکار'],
@@ -165,6 +201,14 @@ class AdminController extends Controller
             $item['id'] = $i + 1;
             $item['docs'] = (int) ($docCounts[$item['clause']] ?? 0);
 
+            // بند ۵-۱-۲: با فعال بودن اتصال نواتل، ضبط مکالمه و نگهداری یک‌ساله به‌صورت سیستمی انجام می‌شود
+            if ($item['clause'] === '۵-۱-۲') {
+                $novatel = app(\App\Services\Novatel\NovatelSettings::class);
+                $item['provider'] = $novatel->enabled() ? 'نواتل' : 'ثبت دستی';
+                if ($novatel->enabled() && $novatel->tenant() !== '') {
+                    $item['status'] = 'implemented';
+                }
+            }
             // بندهایي که شاهد آن‌ها سند رسمی بیرونی است: تا زمان بارگذاری سند «نیازمند تکمیل» و پس از آن «پیاده‌شده»
             if (in_array($item['clause'], ['۵-۱-۹', '۷-۳'], true)) {
                 $item['needs_doc'] = true;
@@ -178,7 +222,7 @@ class AdminController extends Controller
 
         $statuses = collect($items)->countBy('status');
 
-        return $this->ok([
+        return [
             'items' => $items,
             'summary' => [
                 'total' => count($items),
@@ -187,7 +231,7 @@ class AdminController extends Controller
                 'docs' => (int) $docCounts->sum(),
                 'clauses_with_docs' => $docCounts->count(),
             ],
-        ]);
+        ];
     }
 
     /* ================= notifications ================= */

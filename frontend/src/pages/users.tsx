@@ -18,6 +18,7 @@ import {
   StatStrip,
   Switch,
 } from '../components/ui'
+import { ExportMenu } from '../components/ExportMenu'
 import { Icon } from '../components/icons'
 import { apiGet, apiMutate } from '../lib/api'
 import { useApp } from '../lib/store'
@@ -81,6 +82,8 @@ export function UsersPage() {
   const [modalOpen, setModalOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [matrixUser, setMatrixUser] = useState<any | null>(null)
+  const [draftPerms, setDraftPerms] = useState<string[]>([])
+  const [savingPerms, setSavingPerms] = useState(false)
 
   const load = () => {
     setLoading(true)
@@ -118,6 +121,51 @@ export function UsersPage() {
       twofa: !!u.twofa,
     })
     setModalOpen(true)
+  }
+
+  const openMatrix = (u: any) => {
+    setMatrixUser(u)
+    setDraftPerms(permsOf(u))
+  }
+
+  const togglePerm = (key: string) => {
+    setDraftPerms((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]))
+  }
+
+  const resetPerms = () => {
+    if (!matrixUser) return
+    setDraftPerms(permsOf({ role: matrixUser.role }))
+  }
+
+  const savePerms = async () => {
+    if (!matrixUser) return
+    if (draftPerms.length === 0) return toast('دست‌کم یک ماژول باید انتخاب شود', 'dan')
+    setSavingPerms(true)
+    try {
+      await apiMutate('PUT', `/users/${matrixUser.id}`, { permissions: draftPerms })
+      toast(`ماتریس دسترسی «${matrixUser.name}» ذخیره شد`, 'ok')
+      setMatrixUser(null)
+      load()
+    } catch (e: any) {
+      toast(e?.message || 'ذخیره ماتریس دسترسی ناموفق بود', 'dan')
+    } finally {
+      setSavingPerms(false)
+    }
+  }
+
+  const clearPerms = async () => {
+    if (!matrixUser) return
+    setSavingPerms(true)
+    try {
+      await apiMutate('PUT', `/users/${matrixUser.id}`, { permissions: null })
+      toast('دسترسی کاربر به پیش‌فرض نقش بازگشت', 'ok')
+      setMatrixUser(null)
+      load()
+    } catch (e: any) {
+      toast(e?.message || 'بازگردانی ناموفق بود', 'dan')
+    } finally {
+      setSavingPerms(false)
+    }
   }
 
   const save = async () => {
@@ -177,6 +225,7 @@ export function UsersPage() {
         sub="مدیریت کاربران، نقشها و سطوح دسترسی ماژولمحور — بندهای ۱-۵-۱-۷ و ۵-۲-۳"
         actions={
           <>
+            <ExportMenu dataset="users" label="خروجی" />
             <Btn v="outline" s="sm" icon="refresh" onClick={load}>تازهمسازی</Btn>
             <Btn s="sm" icon="plus" onClick={openNew}>کاربر جدید</Btn>
           </>
@@ -282,7 +331,7 @@ export function UsersPage() {
                   button={<IconBtn icon="dots" label="عملیات کاربر" s={30} />}
                   items={[
                     { l: 'ویرایش کاربر', icon: 'pen', onClick: () => openEdit(r) },
-                    { l: 'ماتریس دسترسی', icon: 'key', onClick: () => setMatrixUser(r) },
+                    { l: 'ماتریس دسترسی', icon: 'key', onClick: () => openMatrix(r) },
                     { l: '', div: true },
                     {
                       l: r.twofa ? 'غیرفعالسازی دو مرحلهای' : 'فعالسازی دو مرحلهای',
@@ -379,7 +428,14 @@ export function UsersPage() {
         open={!!matrixUser}
         onClose={() => setMatrixUser(null)}
         title="ماتریس دسترسی کاربر"
-        w={520}
+        w={560}
+        footer={
+          <>
+            <Btn v="outline" s="sm" onClick={() => setMatrixUser(null)}>انصراف</Btn>
+            <Btn v="soft" s="sm" icon="refresh" loading={savingPerms} onClick={() => void clearPerms()}>بازگردانی به نقش</Btn>
+            <Btn s="sm" icon="check" loading={savingPerms} onClick={() => void savePerms()}>ذخیره دسترسی‌ها</Btn>
+          </>
+        }
       >
         {matrixUser && (
           <div className="space-y-5">
@@ -389,42 +445,45 @@ export function UsersPage() {
                 <p className="font-bold text-ink">{matrixUser.name}</p>
                 <p className="text-[11px] text-mut" dir="ltr" style={{ textAlign: 'start' }}>{matrixUser.email}</p>
               </div>
-              <span className="ms-auto"><Badge tone="prime">{labelOf(ROLE_LABELS, matrixUser.role)}</Badge></span>
+              <span className="ms-auto flex flex-col items-end gap-1">
+                <Badge tone="prime">{labelOf(ROLE_LABELS, matrixUser.role)}</Badge>
+                {matrixUser.custom_perms ? (
+                  <Badge tone="warn" dot>دسترسی اختصاصی</Badge>
+                ) : (
+                  <Badge tone="mut" dot>پیش‌فرض نقش</Badge>
+                )}
+              </span>
             </div>
 
-            <div>
-              <p className="text-[12px] font-bold text-ink mb-2">ماژولهای قابل دسترسی</p>
-              <div className="space-y-1.5">
-                {PERMISSION_MODULES.map((m) => {
-                  const allowed = permsOf(matrixUser).includes(m.key)
-                  return (
-                    <button
-                      key={m.key}
-                      onClick={() => {
-                        if (!allowed) return
-                        setMatrixUser(null)
-                        nav(m.key)
-                        navigate(`/crm/${m.key}`)
-                      }}
-                      className={`w-full flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-start transition-colors ${allowed ? 'bg-oksoft/40 border-ok/25 cursor-pointer hover:bg-oksoft' : 'bg-surface2/40 border-line opacity-60 cursor-default'}`}
-                    >
-                      <span className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${allowed ? 'bg-ok text-white' : 'bg-line2 text-muted'}`}>
-                        <Icon n={allowed ? 'check' : 'x'} s={12} sw={2.4} />
-                      </span>
-                      <span className={`text-[12px] font-semibold flex-1 ${allowed ? 'text-ink' : 'text-mut'}`}>{m.label}</span>
-                      <span className="text-[10px] text-faint mono" dir="ltr">{m.key}</span>
-                      {allowed && <Icon n="chevS" s={12} c="text-faint rotate-180" />}
-                    </button>
-                  )
-                })}
-              </div>
+            <div className="flex items-center justify-between">
+              <p className="text-[12px] font-bold text-ink">ماژول‌های قابل دسترسی</p>
+              <span className="text-[11px] text-mut tnum">{fa(draftPerms.length)} از {fa(PERMISSION_MODULES.length)}</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {PERMISSION_MODULES.map((m) => {
+                const allowed = draftPerms.includes(m.key)
+                return (
+                  <button
+                    key={m.key}
+                    onClick={() => togglePerm(m.key)}
+                    className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-start transition-colors ${allowed ? 'bg-oksoft/40 border-ok/30 hover:bg-oksoft' : 'bg-surface2/40 border-line hover:border-line2'}`}
+                  >
+                    <span className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${allowed ? 'bg-ok text-white' : 'bg-line2 text-muted'}`}>
+                      <Icon n={allowed ? 'check' : 'x'} s={11} sw={2.6} />
+                    </span>
+                    <span className={`text-[11.5px] font-semibold flex-1 ${allowed ? 'text-ink' : 'text-mut'}`}>{m.label}</span>
+                  </button>
+                )
+              })}
             </div>
 
             <div className="bg-primesoft/40 border border-prime/20 rounded-xl p-3.5">
               <div className="flex items-start gap-2">
                 <Icon n="shield" s={16} c="text-prime mt-0.5 shrink-0" />
                 <p className="text-[11px] text-mut leading-5">
-                  مجوزها در سمت سرور توسط میانافزار <span className="mono" dir="ltr">crm.perm</span> اعمال میشوند. تغییر نقش تنها توسط مدیر ارشد یا مدیر ارتباط با مشتریان امکانپذیر است و در لاگ ممیزی ثبت میگردد.
+                  مجوزها در سمت سرور با میان‌افزار <span className="mono" dir="ltr">crm.perm</span> اعمال می‌شوند؛ منوی سمت راست هم بر همین اساس فیلتر می‌شود. هر تغییر در لاگ ممیزی ثبت می‌گردد.
+                  نقش «مدیر ارشد» همیشه دسترسی کامل دارد.
                 </p>
               </div>
             </div>

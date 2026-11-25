@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { PageHead } from '../admin/layout'
-import { Badge, Btn, Card, CardHead, DataTable, Input, Select, Modal, Field, KV } from '../components/ui'
+import { Badge, Btn, Card, CardHead, DataTable, IconBtn, Input, Select, Modal, Field, KV } from '../components/ui'
+import { ExportMenu } from '../components/ExportMenu'
 import { Donut, HBar } from '../components/charts'
 import { Icon } from '../components/icons'
-import { apiGet, apiMutate } from '../lib/api'
+import { apiGet, apiMutate, downloadFile } from '../lib/api'
 import { useApp } from '../lib/store'
 import { fa, faNum, labelOf, CALL_STATUS_LABELS, CALL_STATUS_TONE, CHANNEL_LABELS, DIRECTION_LABELS, IVR_KEY_LABELS } from '../lib/labels'
 import { formatJalaliDateTime, formatJalaliDate, formatClock, timeAgo } from '../lib/jalali'
@@ -17,6 +18,7 @@ export function CallsPage() {
   const [modal, setModal] = useState(false)
   const [newId, setNewId] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
+  const [dialing, setDialing] = useState<number | null>(null)
   const [form, setForm] = useState({ phone: '', customer_code: '', ivr_key: '0', status: 'answered', duration_sec: '120', notes: '' })
 
   const load = () => {
@@ -24,6 +26,24 @@ export function CallsPage() {
       .then((d) => setItems(d.items ?? [])).catch((e) => toast(e.message, 'dan'))
   }
   useEffect(load, [q, status, ivrKey])
+
+  const dial = async (call: any) => {
+    setDialing(call.id)
+    try {
+      const r = await apiMutate<any>('POST', '/integrations/novatel/dial', { to: call.phone })
+      toast(`تماس با ${call.phone} از شمارهٔ ${r.from} برقرار شد`, 'ok')
+    } catch (e: any) {
+      toast(e?.message || 'برقراری تماس ناموفق بود', 'dan')
+    } finally {
+      setDialing(null)
+    }
+  }
+
+  const playRecording = (call: any) => {
+    void downloadFile(`/calls/${call.id}/recording`, `${call.call_id}.mp3`)
+      .then(() => toast('فایل ضبط مکالمه دانلود شد', 'ok'))
+      .catch((e: any) => toast(e?.message || 'دانلود ضبط مکالمه ناموفق بود', 'dan'))
+  }
 
   const create = async () => {
     if (!form.phone.trim()) {
@@ -62,7 +82,7 @@ export function CallsPage() {
   return (
     <div className="space-y-5">
       <PageHead title="تماسها" sub="لاگ کامل مکالمات، مسیر تلفن گویا و نتایج — بند ۵-۳-۲ و ۶-۱"
-        actions={<><Btn v="outline" s="sm" icon="refresh" onClick={load}>تازهمسازی</Btn><Btn s="sm" icon="plus" onClick={() => setModal(true)}>ثبت تماس</Btn></>} />
+        actions={<><ExportMenu dataset="calls" params={{ status }} label="خروجی" /><Btn v="outline" s="sm" icon="refresh" onClick={load}>تازهمسازی</Btn><Btn s="sm" icon="plus" onClick={() => setModal(true)}>ثبت تماس</Btn></>} />
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card className="!p-4"><p className="text-[11px] text-mut font-semibold">کل تماسها</p><p className="font-extrabold text-[19px] tnum mt-1">{fa(items.length)}</p></Card>
@@ -107,10 +127,11 @@ export function CallsPage() {
             { k: 'ivr_key', l: 'مسیر IVR', render: (c) => <span className="text-[11px] text-mut">{labelOf(IVR_KEY_LABELS, c.ivr_key)}</span> },
             { k: 'agent_name', l: 'کارشناس', render: (c) => <span className="text-[11px] text-mut">{c.agent_name || '—'}</span> },
             { k: 'status', l: 'وضعیت', render: (c) => <Badge tone={CALL_STATUS_TONE[c.status]} dot>{labelOf(CALL_STATUS_LABELS, c.status)}</Badge> },
-            { k: 'recording_path', l: 'ضبط مکالمه', align: 'center', render: (c) => c.recording_path ? <div className="leading-4"><Badge tone="ok" dot>ذخیره‌شده</Badge><p className="text-[9px] text-faint num-ltr mt-0.5">تا {c.recording_until ? formatJalaliDate(c.recording_until) : '—'}</p></div> : <Badge tone="dan">ندارد</Badge> },
+            { k: 'recording_path', l: 'ضبط مکالمه', align: 'center', render: (c) => c.recording_path ? <button onClick={() => playRecording(c)} className="leading-4 group" title="دانلود فایل ضبط"><Badge tone="ok" dot>ذخیره‌شده</Badge><p className="text-[9px] text-faint num-ltr mt-0.5 group-hover:text-prime">تا {c.recording_until ? formatJalaliDate(c.recording_until) : '—'}</p></button> : <Badge tone="dan">ندارد</Badge> },
             { k: 'duration_sec', l: 'مدت', align: 'end', render: (c) => <span className="tnum mono text-[11px]">{formatClock(c.duration_sec)}</span> },
             { k: 'csat_score', l: 'رضایت', align: 'end', render: (c) => c.csat_score ? <Badge tone={c.csat_score >= 4 ? 'ok' : 'dan'}>{fa(c.csat_score)}</Badge> : <span className="text-faint">—</span> },
             { k: 'started_at', l: 'زمان تماس', align: 'end', render: (c) => <span className="text-[10.5px] text-faint num-ltr">{formatJalaliDateTime(c.started_at)}</span> },
+            { k: 'actions', l: '', align: 'center', render: (c) => <IconBtn icon="phone" label="تماس کلیکی" className={dialing === c.id ? 'opacity-50 pointer-events-none' : ''} onClick={() => void dial(c)} s={28} /> },
           ]}
         />
       </Card>

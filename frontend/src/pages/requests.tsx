@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { PageHead } from '../admin/layout'
 import { Badge, Btn, Card, CardHead, DataTable, Field, Input, Select, Modal, Textarea, KV, Timeline, Avatar, Segmented } from '../components/ui'
+import { ExportMenu } from '../components/ExportMenu'
 import { Icon } from '../components/icons'
 import { apiGet, apiMutate, downloadFile } from '../lib/api'
 import { useApp } from '../lib/store'
@@ -107,7 +108,7 @@ export function RequestsPage() {
           <>
             <Btn s="sm" icon="plus" onClick={() => setCreateOpen(true)}>درخواست جدید</Btn>
             <Btn v="outline" s="sm" icon="refresh" onClick={load}>تازهمسازی</Btn>
-            <Btn s="sm" icon="download" onClick={() => { void downloadFile('/reports/export', 'crm-requests.csv').then(() => toast('خروجی CSV دانلود شد')).catch((e) => toast(e.message, 'dan')) }}>خروجی CSV</Btn>
+            <ExportMenu dataset="requests" params={{ status, type }} label="خروجی" />
           </>
         }
       />

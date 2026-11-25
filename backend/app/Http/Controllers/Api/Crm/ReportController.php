@@ -159,25 +159,25 @@ class ReportController extends Controller
             $days = match ($range) { '7d' => 7, '14d' => 14, '90d' => 14, '1y' => 30, default => 14 };
             for ($d = $days - 1; $d >= 0; $d--) {
                 $date = $now->copy()->subDays($d);
-                $items[] = ['key' => $date->toDateString(), 'label' => $date->format('m/d')];
+                $items[] = ['key' => $date->toDateString(), 'label' => Jalali::short($date)];
             }
             $from = $now->copy()->subDays($days)->startOfDay();
         } elseif ($groupBy === 'week') {
             for ($w = 7; $w >= 0; $w--) {
-                $date = $now->copy()->subWeeks($w);
-                $items[] = ['key' => $date->format('o-W'), 'label' => 'هفته '.(53 - $w)];
+                $date = $now->copy()->subWeeks($w)->startOfWeek();
+                $items[] = ['key' => $date->format('o-W'), 'label' => 'هفتهٔ '.Jalali::short($date)];
             }
             $from = $now->copy()->subWeeks(8)->startOfWeek();
         } elseif ($groupBy === 'month') {
             for ($m = 11; $m >= 0; $m--) {
-                $date = $now->copy()->subMonths($m);
-                $items[] = ['key' => $date->format('Y-m'), 'label' => $date->format('m')];
+                $date = $now->copy()->subMonths($m)->startOfMonth();
+                $items[] = ['key' => $date->format('Y-m'), 'label' => Jalali::monthLabel($date)];
             }
             $from = $now->copy()->subYear()->startOfMonth();
         } else {
             for ($y = 5; $y >= 0; $y--) {
                 $date = $now->copy()->subYears($y);
-                $items[] = ['key' => (string) $date->year, 'label' => (string) $date->year];
+                $items[] = ['key' => (string) $date->year, 'label' => Jalali::year($date)];
             }
             $from = $now->copy()->subYears(6)->startOfYear();
         }

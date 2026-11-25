@@ -20,10 +20,14 @@ class User extends Authenticatable
         return [
             'password' => 'hashed',
             'twofa_enabled' => 'boolean',
+            'permission_overrides' => 'array',
             'totp_confirmed_at' => 'datetime',
             'last_login_at' => 'datetime',
         ];
     }
+
+    /** ماژول‌های قابل واگذاری */
+    public const MODULES = ['dashboard', 'requests', 'complaints', 'customers', 'calls', 'ivr', 'surveys', 'reports', 'kpi', 'knowledge', 'workforce', 'outsourcing', 'users', 'audit', 'retention', 'integrations', 'settings', 'compliance'];
 
     public function customers()
     {
@@ -41,11 +45,27 @@ class User extends Authenticatable
     }
 
     /**
-     * ماتریس دسترسی بر اساس نقش — بند ۱-۵-۱-۷ و ۵-۲-۳ الزامات شاپرک
+     * ماتریس دسترسی — بند ۱-۵-۱-۷ و ۵-۲-۳ الزامات شاپرک.
+     * اگر برای کاربر مجوز اختصاصی ثبت شده باشد، همان ملاک است؛ در غیر این صورت مجوز نقش.
      */
     public function permissions(): array
     {
-        $all = ['dashboard', 'requests', 'complaints', 'customers', 'calls', 'ivr', 'surveys', 'reports', 'kpi', 'users', 'audit', 'settings', 'compliance', 'retention', 'knowledge', 'workforce', 'outsourcing', 'aml'];
+        $override = $this->permission_overrides;
+        if (is_array($override) && count($override) > 0) {
+            if (in_array('*', $override, true)) {
+                return ['*'];
+            }
+
+            return array_values(array_intersect(self::MODULES, $override));
+        }
+
+        return $this->rolePermissions();
+    }
+
+    /** مجوزهای پیش‌فرض نقش (قابل بازگردانی از پنل) */
+    public function rolePermissions(): array
+    {
+        $all = self::MODULES;
 
         return match ($this->role) {
             'super_admin' => ['*'],
@@ -55,6 +75,12 @@ class User extends Authenticatable
             'auditor' => ['dashboard', 'requests', 'complaints', 'customers', 'calls', 'reports', 'kpi', 'audit', 'compliance', 'retention', 'outsourcing', 'aml'],
             default => ['dashboard', 'requests', 'complaints', 'customers', 'calls', 'surveys', 'knowledge', 'compliance'],
         };
+    }
+
+    /** آیا مجوز اختصاصی دارد؟ */
+    public function hasCustomPermissions(): bool
+    {
+        return is_array($this->permission_overrides) && count($this->permission_overrides) > 0;
     }
 
     public function canAccess(string $module): bool

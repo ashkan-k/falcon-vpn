@@ -4,7 +4,7 @@ import path from 'node:path'
 
 const BASE = 'http://127.0.0.1:5174'
 const QA = path.resolve('..', 'docs', 'qa')
-const PAGES = ['dashboard', 'requests', 'complaints', 'customers', 'calls', 'surveys', 'knowledge', 'workforce', 'outsourcing', 'ivr', 'reports', 'kpi', 'audit', 'users', 'settings', 'retention', 'compliance']
+const PAGES = ['dashboard', 'requests', 'complaints', 'customers', 'calls', 'surveys', 'knowledge', 'workforce', 'outsourcing', 'ivr', 'reports', 'compliance', 'audit', 'users', 'integrations', 'settings']
 
 const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' })
 const context = await browser.newContext({ viewport: { width: 1440, height: 950 }, locale: 'fa-IR' })

@@ -128,6 +128,99 @@ export const PRIORITY_TONE: LabelMap = {
   urgent: 'dan',
 }
 
+/* --- شدت شکایت (متمایز از اولویت) --- */
+/** اقدام‌های منوی تلفن گویا — بند ۶-۱ و ۶-۲ */
+export const IVR_ACTION_LABELS: Record<string, string> = {
+  queue: 'انتقال به صف کارشناس',
+  create_request: 'ایجاد درخواست/شکایت',
+  complaint: 'ثبت شکایت',
+  survey: 'نظرسنجی رضایت',
+  repeat: 'تکرار منو',
+  voicemail: 'صندوق پیام صوتی',
+  play: 'پخش پیام صوتی',
+  operator: 'اتصال به اپراتور',
+}
+export const IVR_ACTION_TONE: Record<string, string> = {
+  queue: 'info',
+  create_request: 'warn',
+  complaint: 'dan',
+  survey: 'ok',
+  repeat: 'mut',
+  voicemail: 'info',
+  play: 'mut',
+  operator: 'prime',
+}
+
+export const SEVERITY_LABELS: LabelMap = {
+  low: 'کم',
+  medium: 'متوسط',
+  high: 'بالا',
+  critical: 'بحرانی',
+}
+
+export const SEVERITY_TONE: LabelMap = {
+  low: 'mut',
+  medium: 'info',
+  high: 'warn',
+  critical: 'dan',
+}
+
+/* --- وضعیت قرارداد برون‌سپاری --- */
+export const CONTRACT_STATUS_LABELS: LabelMap = {
+  active: 'جاری',
+  onboarding: 'در حال راه‌اندازی',
+  expired: 'منقضی',
+  suspended: 'معلق',
+}
+
+/* --- پاسخ خودارزیابی AML --- */
+export const AML_ANSWER_LABELS: LabelMap = {
+  yes: 'انطباق کامل',
+  partial: 'انطباق نسبی',
+  no: 'عدم انطباق',
+}
+
+export const AML_ANSWER_TONE: LabelMap = {
+  yes: 'ok',
+  partial: 'warn',
+  no: 'dan',
+}
+
+/* --- وضعیت مقالهٔ پایگاه دانش --- */
+export const KNOWLEDGE_STATUS_LABELS: LabelMap = {
+  draft: 'پیش‌نویس',
+  published: 'منتشرشده',
+  archived: 'بایگانی‌شده',
+}
+
+/* --- وضعیت اقدام اصلاحی --- */
+export const IMPROVEMENT_STATUS_LABELS: LabelMap = {
+  open: 'باز',
+  in_progress: 'در حال اجرا',
+  done: 'انجام‌شده',
+  cancelled: 'لغو‌شده',
+}
+
+export const IMPROVEMENT_STATUS_TONE: LabelMap = {
+  open: 'info',
+  in_progress: 'warn',
+  done: 'ok',
+  cancelled: 'mut',
+}
+
+/* --- وضعیت بند انطباق --- */
+export const COMPLIANCE_STATUS_LABELS: LabelMap = {
+  implemented: 'پیاده‌سازی‌شده',
+  partial: 'جزئی',
+  missing: 'نیازمند اقدام',
+}
+
+export const COMPLIANCE_STATUS_TONE: LabelMap = {
+  implemented: 'ok',
+  partial: 'warn',
+  missing: 'dan',
+}
+
 /* --- وضعیت شکایت --- */
 export const COMPLAINT_STATUS_LABELS: LabelMap = {
   registered: 'ثبت‌شده',
@@ -258,9 +351,13 @@ export const PERMISSION_MODULES = [
   { key: 'surveys', label: 'نظرسنجی' },
   { key: 'reports', label: 'گزارش‌ها' },
   { key: 'kpi', label: 'شاخص‌ها' },
+  { key: 'knowledge', label: 'پایگاه دانش' },
+  { key: 'workforce', label: 'منابع انسانی' },
+  { key: 'outsourcing', label: 'برون‌سپاری' },
   { key: 'users', label: 'کاربران' },
   { key: 'audit', label: 'لاگ ممیزی' },
   { key: 'retention', label: 'نگهداری سوابق' },
+  { key: 'integrations', label: 'اتصال به نواتل' },
   { key: 'settings', label: 'تنظیمات' },
   { key: 'compliance', label: 'انطباق' },
 ]

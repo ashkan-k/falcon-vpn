@@ -31,7 +31,7 @@ async function go(key) {
   await wait(1500)
 }
 function modal(title) {
-  return page.locator('div.fixed', { hasText: title }).last()
+  return page.locator('[role=dialog]', { hasText: title }).last()
 }
 function field(m, label) {
   return m.locator('label', { hasText: label }).locator('input, select, textarea').first()
@@ -151,9 +151,9 @@ await step('ثبت مقاله پایگاه دانش', async () => {
   await page.getByRole('button', { name: 'مقاله جدید' }).first().click()
   await wait(800)
   const m = modal('افزودن مقاله به پایگاه دانش')
-  await field(m, 'عنوان').fill(kbTitle)
-  await field(m, 'شرح مشکل').fill('مشکل نمونه تست خودکار')
-  await field(m, 'راهکار').fill('راهکار نمونه تست خودکار')
+  await m.locator('label', { hasText: 'عنوان' }).locator('input').first().fill(kbTitle)
+  await m.locator('label', { hasText: 'شرح مشکل' }).locator('textarea').first().fill('مشکل نمونه تست خودکار')
+  await m.locator('label', { hasText: 'راهکار' }).locator('textarea').first().fill('راهکار نمونه تست خودکار')
   await m.getByRole('button', { name: 'ثبت مقاله' }).click()
   await wait(4500)
   const body = await page.locator('body').innerText()
@@ -237,7 +237,7 @@ await step('ثبت کاربر جدید', async () => {
 await step('ذخیرهٔ تنظیمات', async () => {
   await go('settings')
   const inputHandle = await page.evaluateHandle(() => {
-    const p = [...document.querySelectorAll('p')].find((e) => e.textContent.trim() === 'sla_first_response')
+    const p = [...document.querySelectorAll('p')].find((e) => e.textContent.trim() === 'مهلت پاسخ اولیه (دقیقه)')
     return p ? p.closest('div.border').querySelector('input') : null
   })
   const el = inputHandle.asElement()

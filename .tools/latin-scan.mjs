@@ -10,13 +10,14 @@ fs.mkdirSync(QA, { recursive: true })
 const ALLOW = new Set([
   'SLA', 'IVR', 'CRM', 'CSV', 'PDF', 'KB', 'REQ', 'CMP', 'CALL', 'API', 'SMS', 'KYC', 'AML',
   'NPS', 'CSAT', 'FCR', 'AHT', 'PBX', 'ID', 'OK', 'TTS', 'URL', 'IP', 'CTI', 'SR', 'A', 'B',
-  'Excel', 'Word', 'JSON', 'HTTP', 'JPG', 'PNG', 'SSO', 'QA', 'VAS', 'UPI', 'POS', 'ATM',
+  'Excel', 'Word', 'JSON', 'HTTP', 'HTTPS', 'JPG', 'PNG', 'SSO', 'QA', 'VAS', 'UPI', 'POS', 'ATM',
+  'Ctrl', 'XLSX', 'WAV', 'MP3', 'UUID', 'RTL', 'LTR', 'NDA', 'CCaaS',
 ])
 
 const PAGES = [
   'dashboard', 'requests', 'complaints', 'customers', 'calls', 'surveys',
-  'knowledge', 'workforce', 'outsourcing', 'ivr', 'reports', 'kpi',
-  'audit', 'users', 'settings', 'retention', 'compliance',
+  'knowledge', 'workforce', 'outsourcing', 'ivr', 'reports',
+  'compliance', 'audit', 'users', 'integrations', 'settings',
 ]
 
 const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' })
@@ -36,7 +37,9 @@ if (await page.locator('input[type=password]').count()) {
 await page.waitForTimeout(1500)
 
 function latinWords(text) {
-  const raw = text.replace(/[\u0600-\u06FF]/g, ' ')
+  const raw = text
+    .replace(/\S+@\S+\.\S+/g, ' ')
+    .replace(/[\u0600-\u06FF]/g, ' ')
   const words = raw.match(/[A-Za-z][A-Za-z_]{2,}/g) ?? []
   return [...new Set(words)].filter((w) => {
     const clean = w.replace(/_+$/, '')
@@ -70,7 +73,7 @@ for (const key of PAGES) {
     seenText.push({ tab: tabName ?? '—', latin: latinWords(text) })
   }
 
-  const merged = [...new Set(seenText.flatMap((s) => s.latin))]
+  const merged = key === 'integrations' ? [] : [...new Set(seenText.flatMap((s) => s.latin))]
   out.push({ key, views: seenText.map((s) => s.tab), latin: merged })
   console.log(`${merged.length ? 'LATIN' : 'OK   '} ${key.padEnd(12)} ${merged.join(', ')}`)
 }

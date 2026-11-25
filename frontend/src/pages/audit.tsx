@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PageHead } from '../admin/layout'
 import { Badge, Btn, Card, CardHead, DataTable, Input, Select, StatStrip } from '../components/ui'
+import { ExportMenu } from '../components/ExportMenu'
 import { Icon } from '../components/icons'
 import { apiGet } from '../lib/api'
 import { useApp } from '../lib/store'
@@ -95,7 +96,7 @@ export function AuditPage() {
         actions={
           <>
             <Btn v="outline" s="sm" icon="refresh" onClick={load}>تازهمسازی</Btn>
-            <Btn s="sm" icon="download" onClick={() => { downloadCsv(filtered); toast('خروجی لاگ ممیزی دانلود شد', 'ok') }}>خروجی CSV</Btn>
+            <ExportMenu dataset="audit" params={{ action, status, from, to }} label="خروجی" />
           </>
         }
       />

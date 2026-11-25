@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { PageHead } from '../admin/layout'
 import { Badge, Btn, Card, CardHead, DataTable, Input, KV, Avatar, Modal, Field, Select, Textarea } from '../components/ui'
+import { ExportMenu } from '../components/ExportMenu'
 import { Icon } from '../components/icons'
 import { apiGet, apiMutate } from '../lib/api'
 import { useApp } from '../lib/store'
@@ -36,7 +37,7 @@ export function CustomersPage() {
   return (
     <div className="space-y-5">
       <PageHead title="مشتریان" sub="پرونده ۳۶۰ درجه و سوابق کامل تعاملات — بند ۱-۵-۱-۴"
-        actions={<><Btn v="outline" s="sm" icon="refresh" onClick={load}>تازهمسازی</Btn><Btn s="sm" icon="plus" onClick={() => setModal(true)}>مشتری جدید</Btn></>} />
+        actions={<><ExportMenu dataset="customers" params={{ status }} label="خروجی" /><Btn v="outline" s="sm" icon="refresh" onClick={load}>تازهمسازی</Btn><Btn s="sm" icon="plus" onClick={() => setModal(true)}>مشتری جدید</Btn></>} />
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
@@ -91,6 +92,7 @@ export function CustomerDetailPage() {
   const navigate = useNavigate()
   const { toast } = useApp()
   const [data, setData] = useState<any>(null)
+  const [pushing, setPushing] = useState(false)
   const [tab, setTab] = useState('timeline')
   const [editOpen, setEditOpen] = useState(false)
   const [savingEdit, setSavingEdit] = useState(false)
@@ -100,6 +102,20 @@ export function CustomerDetailPage() {
     if (!id) return
     void apiGet<any>(`/customers/${id}`).then(setData).catch((e) => toast(e.message, 'dan'))
   }, [id])
+
+  /** ارسال پروندهٔ مشتری به CRM نواتل */
+  const pushToNovatel = async () => {
+    if (!data?.id) return
+    setPushing(true)
+    try {
+      const r = await apiMutate<any>('POST', `/integrations/novatel/customers/${data.id}`)
+      toast(r?.sandbox ? 'مشتری در حالت آزمایشی به CRM نواتل ارسال شد' : `شناسهٔ مشتری در نواتل: ${r?.external_id ?? '—'}`, 'ok')
+    } catch (e: any) {
+      toast(e?.message || 'ارسال به نواتل ناموفق بود', 'dan')
+    } finally {
+      setPushing(false)
+    }
+  }
 
   const openEdit = () => {
     setEditForm({
@@ -142,7 +158,7 @@ export function CustomerDetailPage() {
       <PageHead
         title={<span className="flex items-center gap-3"><Avatar name={data.name} hue={data.id * 37 % 360} s={38} status="ok" />{data.name}</span>}
         sub={<span className="mono cell-ltr text-[11px]">{data.code} · {labelOf(CUSTOMER_TYPE_LABELS, data.type)}</span>}
-        actions={<><Btn v="soft" s="sm" icon="edit" onClick={openEdit}>ویرایش</Btn><Btn v="outline" s="sm" icon="chevS" onClick={() => navigate('/crm/customers')}>بازگشت</Btn><Badge tone={CUSTOMER_STATUS_TONE[data.status]} dot>{labelOf(CUSTOMER_STATUS_LABELS, data.status)}</Badge></>}
+        actions={<><Btn v="outline" s="sm" icon="send" loading={pushing} onClick={() => void pushToNovatel()}>ارسال به CRM نواتل</Btn><Btn v="soft" s="sm" icon="edit" onClick={openEdit}>ویرایش</Btn><Btn v="outline" s="sm" icon="chevS" onClick={() => navigate('/crm/customers')}>بازگشت</Btn><Badge tone={CUSTOMER_STATUS_TONE[data.status]} dot>{labelOf(CUSTOMER_STATUS_LABELS, data.status)}</Badge></>}
       />
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">

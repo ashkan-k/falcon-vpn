@@ -362,6 +362,7 @@ class DatabaseSeeder extends Seeder
             ['4', 'درخواست درگاه جدید', 'queue', 'تیم پذیرندگان', 30, 740, 356],
             ['5', 'احراز هویت', 'queue', 'تیم KYC', 30, 610, 268],
             ['0', 'ارتباط با اپراتور', 'queue', 'صف عمومی', 60, 2280, 198],
+            ['8', 'نظرسنجی رضایت', 'survey', 'نظرسنجی پایان تماس', 30, 540, 96],
             ['9', 'تکرار منو', 'repeat', 'منو اصلی', 10, 320, 12],
         ];
 
@@ -482,6 +483,11 @@ class DatabaseSeeder extends Seeder
             ['ivr_timeout', 'زمان انتظار منو (ثانیه)', '30', 'ivr'],
             ['survey_enabled', 'نظرسنجی انتهای تماس', '1', 'survey'],
             ['escalation_email', 'ایمیل ارجاع اضطراری', 'escalation@finopal.ir', 'escalation'],
+            // اتصال به مرکز تماس نواتل — حالت آزمایشی تا واردکردن توکن واقعی
+            ['novatel_enabled', 'اتصال نواتل فعال', '1', 'novatel'],
+            ['novatel_sandbox', 'حالت آزمایشی نواتل', '1', 'novatel'],
+            ['novatel_tenant', 'نام مستأجر نواتل', '', 'novatel'],
+            ['novatel_admin_phone', 'شمارهٔ ادمین مرکز تلفن', '', 'novatel'],
         ] as [$key, $label, $value, $category]) {
             AppSetting::create(compact('key', 'label', 'value', 'category'));
         }

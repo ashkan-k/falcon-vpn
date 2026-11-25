@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PageHead } from '../admin/layout'
 import { Badge, Btn, Card, CardHead, DataTable, Field, Input, Modal, Progress, Select, StatStrip, Tabs, Textarea } from '../components/ui'
+import { ExportMenu } from '../components/ExportMenu'
 import { Icon } from '../components/icons'
 import { apiGet, apiMutate } from '../lib/api'
 import { useApp } from '../lib/store'
@@ -140,6 +141,7 @@ export function KnowledgePage() {
         title="پایگاه دانش و کانال‌ها"
         sub="بندهای ۵-۱-۳، ۵-۱-۷، ۵-۳-۲، ۵-۳-۳ و ۶-۵ — مستند کانال‌های ارتباطی، مدیریت دانش و اقدامات اصلاحی"
         actions={<>
+          <ExportMenu dataset="knowledge" label="خروجی" />
           <Btn v="outline" s="sm" icon="refresh" onClick={load}>تازه‌سازی</Btn>
           <Btn s="sm" icon="plus" onClick={() => setAddOpen(true)}>مقاله جدید</Btn>
         </>}

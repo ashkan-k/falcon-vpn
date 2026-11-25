@@ -69,9 +69,13 @@ class SurveyController extends Controller
         ]);
 
         $call = ! empty($data['call_id']) ? \App\Models\Call::find($data['call_id']) : null;
+        $req = ! empty($data['request_id']) ? \App\Models\CrmRequest::find($data['request_id']) : null;
+        $agent = ! empty($data['agent_id']) ? \App\Models\User::find($data['agent_id']) : null;
+
         $data['level'] = SatisfactionSurvey::levelFor((int) $data['score']);
-        $data['agent_name'] ??= $call?->agent_name;
-        $data['customer_id'] ??= $call?->customer_id;
+        // کارشناس از تماس، درخواست یا کاربر انتخاب‌شده تشخیص داده می‌شود تا سنجش رضایت همیشه به یک کارشناس منتسب باشد (بند ۵-۳-۱)
+        $data['agent_name'] ??= $call?->agent_name ?? $req?->assignee_name ?? $agent?->name;
+        $data['customer_id'] ??= $call?->customer_id ?? $req?->customer_id;
         $data['followup_status'] = (int) $data['score'] >= 4 ? 'not_needed' : 'open';
 
         $survey = SatisfactionSurvey::create($data);

@@ -29,7 +29,8 @@ class CustomerController extends Controller
         }
 
         $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
-        $paginator = $q->latest('last_contact_at')->paginate($perPage);
+        // مشتری تازه‌ثبت‌شده بدون تماس، باید بالای فهرست دیده شود (نه انتهای لیست)
+        $paginator = $q->orderByRaw('COALESCE(last_contact_at, created_at) DESC')->paginate($perPage);
 
         return $this->ok([
             'items' => $paginator->items(),

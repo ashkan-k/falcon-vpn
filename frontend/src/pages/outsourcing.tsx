@@ -84,6 +84,7 @@ export function OutsourcingPage() {
                 { k: 'sla_hours', l: 'SLA', align: 'center', render: (r) => <Badge tone={r.sla_hours <= 24 ? 'ok' : 'warn'}>{faNum(r.sla_hours)} ساعت</Badge> },
                 { k: 'nda_signed', l: 'NDA', align: 'center', render: (r) => <Badge tone={r.nda_signed ? 'ok' : 'dan'} dot>{r.nda_signed ? 'امضا شده' : 'ناقص'}</Badge> },
                 { k: 'sla_signed', l: 'SLA', align: 'center', render: (r) => <Badge tone={r.sla_signed ? 'ok' : 'warn'} dot>{r.sla_signed ? 'امضا شده' : 'در جریان'}</Badge> },
+                { k: 'contract', l: 'بازهٔ قرارداد', align: 'center', render: (r) => <span className="num-ltr text-[10px] text-faint">{r.contract_from ? `${formatJalaliDate(r.contract_from)} تا ${formatJalaliDate(r.contract_to)}` : '—'}</span> },
                 { k: 'last_audit_on', l: 'آخرین نظارت', align: 'center', render: (r) => <span className="num-ltr text-[10px] text-faint">{r.last_audit_on ? formatJalaliDate(r.last_audit_on) : '—'}</span> },
                 { k: 'next_audit_on', l: 'نظارت بعدی', align: 'center', render: (r) => <span className="num-ltr text-[10px] text-faint">{r.next_audit_on ? formatJalaliDate(r.next_audit_on) : '—'}</span> },
                 { k: 'score', l: 'امتیاز', align: 'center', render: (r) => <Badge tone={r.score >= 85 ? 'ok' : 'mut'}>{r.score ? `${faNum(r.score)}٪` : '—'}</Badge> },
@@ -95,7 +96,7 @@ export function OutsourcingPage() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <Card>
               <CardHead icon="calendar" title="نظارت بعدی" sub="حداقل دو بار در سال — بند ۷-۴" />
-              <p className="text-[24px] font-extrabold text-prime tnum">{s.next_audit ?? '—'}</p>
+              <p className="text-[24px] font-extrabold text-prime tnum num-ltr">{s.next_audit ? formatJalaliDate(s.next_audit) : '—'}</p>
               <p className="text-[11px] text-mut mt-2 leading-6">سوابق ارزیابی و گزارش‌های نظارت حداقل دو سال برای ممیزی شاپرک نگهداری می‌شود.</p>
             </Card>
             <Card>

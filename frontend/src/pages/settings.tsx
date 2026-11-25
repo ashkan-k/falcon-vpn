@@ -118,7 +118,6 @@ export function SettingsPage() {
                               {isDirty(s) && <Badge tone="warn" className="!text-[10px]">تغییر نشده ذخیره</Badge>}
                             </div>
                             <p className="text-[10.5px] text-faint mt-1 leading-5">{VALUE_HINTS[s.key] ?? 'تنظیم قابل تغییر توسط مدیر ارشد'}</p>
-                            <p className="text-[10px] text-faint mono mt-1" dir="ltr" style={{ textAlign: 'start' }}>{s.key}</p>
                           </div>
                           <div className="flex items-center gap-2 w-full sm:w-auto">
                             {boolSetting ? (

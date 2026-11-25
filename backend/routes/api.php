@@ -6,7 +6,9 @@ use App\Http\Controllers\Api\Crm\CallController;
 use App\Http\Controllers\Api\Crm\ComplaintController;
 use App\Http\Controllers\Api\Crm\CustomerController;
 use App\Http\Controllers\Api\Crm\DashboardController;
+use App\Http\Controllers\Api\Crm\ExportController;
 use App\Http\Controllers\Api\Crm\GovernanceController;
+use App\Http\Controllers\Api\Crm\IntegrationController;
 use App\Http\Controllers\Api\Crm\IvrController;
 use App\Http\Controllers\Api\Crm\KpiController;
 use App\Http\Controllers\Api\Crm\ReportController;
@@ -19,6 +21,9 @@ Route::pattern('id', '[0-9]+');
 
 Route::prefix('v1')->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+
+    // وب‌هوک نواتل — با هدر ApiKey اعتبارسنجی می‌شود، نه توکن کاربر
+    Route::post('/webhooks/novatel/voip/{event}', [\App\Http\Controllers\Api\Crm\NovatelWebhookController::class, 'voip']);
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me']);
@@ -77,6 +82,9 @@ Route::prefix('v1')->group(function () {
             Route::get('/reports/export', [ReportController::class, 'export']);
         });
 
+        // خروجی یکپارچه: csv / xlsx / pdf برای همهٔ فهرست‌ها
+        Route::get('/export/{dataset}', [ExportController::class, 'download']);
+
         Route::middleware('crm.perm:kpi')->group(function () {
             Route::get('/kpi', [KpiController::class, 'index']);
         });
@@ -96,8 +104,10 @@ Route::prefix('v1')->group(function () {
             Route::put('/settings/{key}', [AdminController::class, 'updateSetting']);
         });
 
-        Route::get('/retention', [AdminController::class, 'retention']);
-        Route::get('/compliance', [AdminController::class, 'compliance']);
+        Route::middleware('crm.perm:compliance')->group(function () {
+            Route::get('/retention', [AdminController::class, 'retention']);
+            Route::get('/compliance', [AdminController::class, 'compliance']);
+        });
 
         // بندهای ۵-۱-۳، ۵-۱-۷، ۵-۱-۹، ۵-۲-۱ تا ۵-۲-۵، ۵-۳-۲، ۵-۳-۳، ۶-۵ و ۷-۱ تا ۷-۵
         Route::middleware('crm.perm:knowledge')->group(function () {
@@ -126,6 +136,21 @@ Route::prefix('v1')->group(function () {
         });
         Route::get('/notifications', [AdminController::class, 'notifications']);
         Route::post('/notifications/read-all', [AdminController::class, 'markAllNotificationsRead']);
+
+        /* ================= اتصال به نواتل (CCaaS) ================= */
+        Route::middleware('crm.perm:integrations')->group(function () {
+            Route::get('/integrations/novatel', [IntegrationController::class, 'show']);
+            Route::put('/integrations/novatel', [IntegrationController::class, 'update']);
+            Route::post('/integrations/novatel/test', [IntegrationController::class, 'test']);
+            Route::post('/integrations/novatel/sync', [IntegrationController::class, 'sync']);
+            Route::post('/integrations/novatel/customers/{id}', [IntegrationController::class, 'pushCustomer']);
+        });
+
+        // تماس کلیکی و شنیدن ضبط مکالمه برای کارشناسان مرکز تماس
+        Route::middleware('crm.perm:calls')->group(function () {
+            Route::post('/integrations/novatel/dial', [IntegrationController::class, 'dial']);
+            Route::get('/calls/{id}/recording', [IntegrationController::class, 'recording']);
+        });
 
         Route::fallback(function () {
             return response()->json([

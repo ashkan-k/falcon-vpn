@@ -31,7 +31,6 @@ export const NAV: NavGroup[] = [
     g: 'گزارش و تحلیل',
     items: [
       { k: 'reports', l: 'گزارشها', i: 'chart' },
-      { k: 'kpi', l: 'شاخصهای عملیاتی', i: 'target' },
     ],
   },
   {
@@ -47,7 +46,7 @@ export const NAV: NavGroup[] = [
     items: [
       { k: 'users', l: 'کاربران و دسترسیها', i: 'key' },
       { k: 'audit', l: 'لاگ ممیزی', i: 'eye' },
-      { k: 'retention', l: 'نگهداری سوابق', i: 'archive' },
+      { k: 'integrations', l: 'اتصال به نواتل', i: 'wifi' },
       { k: 'settings', l: 'تنظیمات', i: 'gear' },
       { k: 'compliance', l: 'نقشه انطباق', i: 'verify' },
     ],

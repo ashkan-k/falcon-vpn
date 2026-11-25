@@ -112,14 +112,73 @@ class Fa
         'breached' => 'نقض‌شده',
     ];
 
-    /** برچسب یک مقدار از هر نقشه؛ اگر ناشناخته بود، خود مقدار برگردانده می‌شود */
+    public const ROLE = [
+        'super_admin' => 'مدیر ارشد',
+        'crm_manager' => 'مدیر ارتباط با مشتریان',
+        'supervisor' => 'سرپرست مرکز تماس',
+        'agent' => 'کارشناس مرکز تماس',
+        'qa' => 'کارشناس تضمین کیفیت',
+        'auditor' => 'حسابرس',
+    ];
+
+    public const CUSTOMER_TYPE = [
+        'merchant' => 'پذیرنده',
+        'individual' => 'شخص حقیقی',
+        'legal' => 'شخص حقوقی',
+        'agent' => 'نماینده',
+    ];
+
+    public const CUSTOMER_STATUS = [
+        'active' => 'فعال',
+        'inactive' => 'غیرفعال',
+        'blocked' => 'مسدود',
+        'prospect' => 'سرنخ',
+    ];
+
+    public const SURVEY_LEVEL = [
+        'very_satisfied' => 'خیلی راضی',
+        'satisfied' => 'راضی',
+        'neutral' => 'بی‌نظر',
+        'dissatisfied' => 'ناراضی',
+        'very_dissatisfied' => 'خیلی ناراضی',
+    ];
+
+    public const SURVEY_FOLLOWUP = [
+        'pending' => 'در انتظار پیگیری',
+        'in_progress' => 'در حال پیگیری',
+        'resolved' => 'پیگیری و حل شد',
+        'done' => 'پیگیری شد',
+        'not_needed' => 'نیازی به پیگیری نیست',
+    ];
+
+    public const IVR_ACTION = [
+        'queue' => 'انتقال به صف کارشناسان',
+        'play' => 'پخش پیام صوتی',
+        'voicemail' => 'صندوق پیام صوتی',
+        'survey' => 'نظرسنجی رضایت',
+        'complaint' => 'ثبت شکایت',
+        'repeat' => 'تکرار منو',
+        'operator' => 'اتصال به اپراتور',
+    ];
+
+    public const CONTRACT_STATUS = [
+        'active' => 'جاری',
+        'onboarding' => 'در حال راه‌اندازی',
+        'expired' => 'منقضی',
+        'suspended' => 'معلق',
+    ];
+
+    /** برچسب یک مقدار از هر نقشه؛ مقدار لاتین ناشناخته «—» می‌شود تا هیچ‌گاه خام نمایش داده نشود */
     public static function of(array $map, ?string $value): string
     {
         if ($value === null || $value === '') {
             return '—';
         }
+        if (isset($map[$value])) {
+            return $map[$value];
+        }
 
-        return $map[$value] ?? $value;
+        return preg_match('/[\x{0600}-\x{06FF}]/u', $value) ? $value : '—';
     }
 
     public static function requestStatus(?string $v): string

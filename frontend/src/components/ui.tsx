@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './icons'
-import { useApp, useOutside, useCountUp, type ToastTone } from '../lib/store'
+import { useApp, useCountUp, type ToastTone } from '../lib/store'
 import { fa } from '../lib/labels'
 
 /* ================= buttons ================= */
@@ -529,11 +529,11 @@ export function Pagination({ page, pages, set }: { page: number; pages: number; 
   }
   return (
     <div className="inline-flex items-center gap-1" dir="ltr">
-      <button disabled={page === 0} onClick={() => set(page - 1)} className="focus-ring w-7 h-7 rounded-lg border border-line bg-surface disabled:opacity-40 flex items-center justify-center text-mut hover:text-ink transition-colors"><span className="rotate-180"><Icon n="chevS" s={13} /></span></button>
+      <button disabled={page === 0} aria-label="صفحهٔ قبل" onClick={() => set(page - 1)} className="focus-ring w-7 h-7 rounded-lg border border-line bg-surface disabled:opacity-40 flex items-center justify-center text-mut hover:text-ink transition-colors"><span className="rotate-180"><Icon n="chevS" s={13} /></span></button>
       {items.map((it, i) => typeof it === 'number' ? (
-        <button key={i} onClick={() => set(it)} className={`focus-ring min-w-7 h-7 px-1 rounded-lg text-[11.5px] font-bold tnum transition-all ${it === page ? 'bg-prime text-primeink' : 'text-mut hover:bg-surface2'}`}>{fa(it + 1)}</button>
+        <button key={i} aria-label={`صفحهٔ ${fa(it + 1)}`} onClick={() => set(it)} className={`focus-ring min-w-7 h-7 px-1 rounded-lg text-[11.5px] font-bold tnum transition-all ${it === page ? 'bg-prime text-primeink' : 'text-mut hover:bg-surface2'}`}>{fa(it + 1)}</button>
       ) : <span key={i} className="text-faint text-xs px-0.5">…</span>)}
-      <button disabled={page === pages - 1} onClick={() => set(page + 1)} className="focus-ring w-7 h-7 rounded-lg border border-line bg-surface disabled:opacity-40 flex items-center justify-center text-mut hover:text-ink transition-colors"><Icon n="chevS" s={13} /></button>
+      <button disabled={page === pages - 1} aria-label="صفحهٔ بعد" onClick={() => set(page + 1)} className="focus-ring w-7 h-7 rounded-lg border border-line bg-surface disabled:opacity-40 flex items-center justify-center text-mut hover:text-ink transition-colors"><Icon n="chevS" s={13} /></button>
     </div>
   )
 }
@@ -545,27 +545,44 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }: {
     if (open) window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [open, onClose])
+  // قفل اسکرول پس‌زمینه تا مدال همیشه در دید بماند
+  useEffect(() => {
+    if (!open) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [open])
   if (!open) return null
   const w = size === 'sm' ? 'max-w-lg' : size === 'lg' ? 'max-w-3xl' : 'max-w-xl'
-  return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-side/60 backdrop-blur-[3px] anim-fade" onClick={onClose} />
-      <div className={`relative w-full ${w} bg-surface border border-line rounded-2xl shadow-[var(--shadow-lg)] anim-pop max-h-[90vh] flex flex-col overflow-visible`}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-line shrink-0">
-          <h3 className="font-bold text-[15px]">{title}</h3>
-          <IconBtn icon="x" label="بستن" onClick={onClose} s={30} />
+  // رندر در body: هر والدِ دارای transform/filter/overflow دیگر مدال را جابه‌جا یا برش نمی‌دهد
+  return createPortal(
+    <div className="fixed inset-0 z-[100] overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'پنجره گفتگو'}>
+      <div className="fixed inset-0 bg-side/60 backdrop-blur-[3px] anim-fade" onClick={onClose} />
+      <div className="relative min-h-full flex items-start sm:items-center justify-center p-4 py-6 sm:py-10">
+        <div className={`relative w-full ${w} bg-surface border border-line rounded-2xl shadow-[var(--shadow-lg)] anim-pop flex flex-col max-h-[calc(100vh-3rem)]`}>
+          <div className="flex items-center justify-between px-5 py-4 border-b border-line shrink-0 rounded-t-2xl bg-surface">
+            <h3 className="font-bold text-[15px]">{title}</h3>
+            <IconBtn icon="x" label="بستن" onClick={onClose} s={30} />
+          </div>
+          <div className="p-5 overflow-y-auto flex-1">{children}</div>
+          {footer && <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-line bg-surface2/50 rounded-b-2xl shrink-0">{footer}</div>}
         </div>
-        <div className="p-5 overflow-y-auto overflow-x-visible min-h-[16rem]">{children}</div>
-        {footer && <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-line bg-surface2/50 rounded-b-2xl shrink-0">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
 export function Drawer({ open, onClose, title, children, footer, w = 460 }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; w?: number }) {
+  useEffect(() => {
+    if (!open) return
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prev }
+  }, [open])
   if (!open) return null
-  return (
-    <div className="fixed inset-0 z-[80]">
+  return createPortal(
+    <div className="fixed inset-0 z-[100]" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'کشوی کناری'}>
       <div className="absolute inset-0 bg-side/55 backdrop-blur-[2px] anim-fade" onClick={onClose} />
       <div style={{ width: `min(${w}px, 94vw)` }} className="absolute inset-y-0 end-0 bg-surface border-s border-line shadow-[var(--shadow-lg)] anim-slide flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-line shrink-0">
@@ -575,7 +592,8 @@ export function Drawer({ open, onClose, title, children, footer, w = 460 }: { op
         <div className="flex-1 overflow-y-auto p-5">{children}</div>
         {footer && <div className="flex items-center gap-2 px-5 py-3.5 border-t border-line shrink-0">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -585,7 +603,6 @@ export function Menu({ items, button, align = 'end' }: { items: { l: ReactNode; 
   const btnRef = useRef<HTMLSpanElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
-  const root = useOutside(() => setOpen(false))
 
   useEffect(() => {
     if (!open) return
@@ -623,12 +640,12 @@ export function Menu({ items, button, align = 'end' }: { items: { l: ReactNode; 
   }, [open, align, items.length])
 
   return (
-    <div className="relative inline-flex" ref={(node) => { rootRef.current = node; root.current = node }}>
+    <div className="relative inline-flex" ref={(node) => { rootRef.current = node }}>
       <span ref={btnRef} onClick={(e) => { e.stopPropagation(); setOpen((v) => !v) }}>{button}</span>
       {open && createPortal(
-        <div ref={menuRef} style={{ position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, zIndex: 200, visibility: pos ? 'visible' : 'hidden' }} className="min-w-44 bg-surface border border-line rounded-xl shadow-[var(--shadow-lg)] p-1.5 anim-pop" onClick={(e) => e.stopPropagation()}>
+        <div ref={menuRef} role="menu" aria-label="عملیات" style={{ position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999, zIndex: 200, visibility: pos ? 'visible' : 'hidden' }} className="min-w-44 bg-surface border border-line rounded-xl shadow-[var(--shadow-lg)] p-1.5 anim-pop" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }}>
           {items.map((it, i) => it.div ? <div key={i} className="h-px bg-line my-1.5" /> : (
-            <button key={i} type="button" onClick={(e) => { e.stopPropagation(); setOpen(false); it.onClick?.() }} className={`focus-ring w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] font-medium transition-colors cursor-pointer ${it.danger ? 'text-dan hover:bg-dansoft' : 'text-ink hover:bg-surface2'}`}>
+            <button key={i} type="button" role="menuitem" onClick={(e) => { e.stopPropagation(); setOpen(false); it.onClick?.() }} className={`focus-ring w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] font-medium transition-colors cursor-pointer ${it.danger ? 'text-dan hover:bg-dansoft' : 'text-ink hover:bg-surface2'}`}>
               {it.icon && <Icon n={it.icon} s={15} c={it.danger ? 'text-dan' : 'text-mut'} />}{it.l}
             </button>
           ))}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { PageHead } from '../admin/layout'
 import { Badge, Btn, Card, CardHead, DataTable, Input, Select, Field, Textarea, Modal, Ring, KV } from '../components/ui'
+import { ExportMenu } from '../components/ExportMenu'
 import { BarChart } from '../components/charts'
 import { Icon } from '../components/icons'
 import { apiGet, apiMutate } from '../lib/api'
@@ -38,7 +39,7 @@ export function SurveysPage() {
   return (
     <div className="space-y-5">
       <PageHead title="نظرسنجی و رضایت مشتری" sub="سنجش رضایت از هر کارشناس در انتهای تماس و پیگیری نارضایتی — بند ۵-۳-۱ و ۶-۷"
-        actions={<Btn v="outline" s="sm" icon="refresh" onClick={load}>تازهمسازی</Btn>} />
+        actions={<><ExportMenu dataset="surveys" label="خروجی" /><Btn v="outline" s="sm" icon="refresh" onClick={load}>تازهمسازی</Btn></>} />
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
         <Card>
@@ -87,7 +88,7 @@ export function SurveysPage() {
           cols={[
             { k: 'call_code', l: 'کد تماس', render: (s) => <span className="mono cell-ltr text-[11px] text-prime">{s.call_code || '—'}</span> },
             { k: 'customer_name', l: 'مشتری', render: (s) => <span className="font-bold text-ink">{s.customer_name}</span> },
-            { k: 'agent_name', l: 'کارشناس', render: (s) => <span className="text-[11px] text-mut">{s.agent_name || '—'}</span> },
+            { k: 'agent_name', l: 'کارشناس', render: (s) => <span className="text-[11px] text-mut">{s.agent_name || 'ثبت دستی، بدون کارشناس'}</span> },
             { k: 'score', l: 'امتیاز', render: (s) => <Badge tone={scoreTone(s.score)}>{'★'.repeat(s.score)}<span className="text-faint">{'☆'.repeat(5 - s.score)}</span></Badge> },
             { k: 'level', l: 'سطح', render: (s) => <span className="text-[11px] text-mut">{labelOf(SATISFACTION_LABELS, s.level)}</span> },
             { k: 'followup_status', l: 'پیگیری', render: (s) => <Badge tone={['open', 'in_progress'].includes(s.followup_status) ? 'warn' : 'mut'}>{s.followup_status === 'open' ? 'باز' : s.followup_status === 'in_progress' ? 'در حال پیگیری' : s.followup_status === 'resolved' ? 'حلشده' : 'نیازی نیست'}</Badge> },

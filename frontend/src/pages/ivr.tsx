@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { PageHead } from '../admin/layout'
 import { Badge, Btn, Card, CardHead, Input, Select, Switch, Field, Modal, KV } from '../components/ui'
+import { ExportMenu } from '../components/ExportMenu'
 import { Icon } from '../components/icons'
 import { apiGet, apiMutate } from '../lib/api'
 import { useApp } from '../lib/store'
-import { fa, faNum } from '../lib/labels'
+import { fa, faNum, labelOf, IVR_ACTION_LABELS, IVR_ACTION_TONE } from '../lib/labels'
 import { formatJalaliDate, formatClock } from '../lib/jalali'
 
 export function IvrPage() {
@@ -60,6 +61,7 @@ export function IvrPage() {
     <div className="space-y-5">
       <PageHead title="تلفن گویا (IVR)" sub="دسته‌بندی تماس‌ها و گزینه اختصاصی ثبت شکایت — بند ۶-۱ و ۶-۲"
         actions={<>
+          <ExportMenu dataset="ivr" label="خروجی" />
           <Btn v="outline" s="sm" icon="refresh" onClick={load}>تازه‌سازی</Btn>
           <Btn s="sm" icon="shieldAlert" onClick={openComplaint} disabled={!key3?.enabled}>ثبت شکایت از IVR</Btn>
         </>} />
@@ -100,7 +102,7 @@ export function IvrPage() {
             </div>
             <div className="flex items-center gap-2 mb-3">
               <Badge tone={it.enabled ? 'ok' : 'mut'} dot>{it.enabled ? 'فعال' : 'غیرفعال'}</Badge>
-              <Badge tone="info">{it.action === 'create_request' ? 'ایجاد درخواست' : it.action === 'repeat' ? 'تکرار منو' : 'صف کارشناس'}</Badge>
+              <Badge tone={(IVR_ACTION_TONE[it.action] ?? 'mut') as any}>{labelOf(IVR_ACTION_LABELS, it.action)}</Badge>
             </div>
             <KV k="تعداد مراجعات" v={<span className="tnum">{faNum(it.hits)}</span>} />
             <KV k="میانگین زمان پردازش" v={<span className="tnum">{formatClock(it.avg_handle_sec)}</span>} />
@@ -153,7 +155,7 @@ export function IvrPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="sm:col-span-2"><Field label="عنوان گزینه" req><Input v={form.label} set={(v) => setForm({ ...form, label: v })} /></Field></div>
           <Field label="مقصد"><Input v={form.target} set={(v) => setForm({ ...form, target: v })} /></Field>
-          <Field label="نوع اقدام"><Select v={form.action} set={(v) => setForm({ ...form, action: v })} opts={[{ v: 'queue', l: 'صف کارشناس' }, { v: 'create_request', l: 'ایجاد درخواست' }, { v: 'repeat', l: 'تکرار منو' }]} /></Field>
+          <Field label="نوع اقدام"><Select v={form.action} set={(v) => setForm({ ...form, action: v })} opts={Object.entries(IVR_ACTION_LABELS).map(([v, l]) => ({ v, l }))} /></Field>
           <Field label="زمان انتظار (ثانیه)"><Input v={form.timeout_sec} set={(v) => setForm({ ...form, timeout_sec: v })} ltr /></Field>
           <div className="flex items-end"><Switch on={form.enabled} set={(v) => setForm({ ...form, enabled: v })} label="فعال بودن گزینه" /></div>
         </div>

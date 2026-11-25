@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { PageHead } from '../admin/layout'
 import { Badge, Btn, Card, CardHead, DataTable, Field, Input, Select, Textarea, Modal, KV, Timeline, Ring, Avatar } from '../components/ui'
+import { ExportMenu } from '../components/ExportMenu'
 import { Donut, HBar } from '../components/charts'
 import { Icon } from '../components/icons'
 import { apiGet, apiMutate } from '../lib/api'
 import { useApp } from '../lib/store'
-import { fa, faNum, labelOf, COMPLAINT_STATUS_LABELS, COMPLAINT_STATUS_TONE, SLA_STATE_LABELS, SLA_STATE_TONE, PRIORITY_LABELS, PRIORITY_TONE, ACTOR_LABELS, SATISFACTION_LABELS } from '../lib/labels'
+import { fa, faNum, labelOf, COMPLAINT_STATUS_LABELS, COMPLAINT_STATUS_TONE, SLA_STATE_LABELS, SLA_STATE_TONE, SEVERITY_LABELS, SEVERITY_TONE, ACTOR_LABELS, SATISFACTION_LABELS } from '../lib/labels'
 import { formatJalaliDateTime, timeAgo } from '../lib/jalali'
 
 const statusOpts = Object.entries(COMPLAINT_STATUS_LABELS).map(([v, l]) => ({ v, l }))
@@ -88,7 +89,7 @@ export function ComplaintsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHead title="شکایات" sub="چرخه رسیدگی و ثبت رضایت مشتری — بند ۱-۵-۱-۵ و ۱-۵-۱-۸" actions={<><Btn s="sm" icon="plus" onClick={() => setCreateOpen(true)}>ثبت شکایت</Btn><Btn v="outline" s="sm" icon="refresh" onClick={load}>تازهمسازی</Btn></>} />
+      <PageHead title="شکایات" sub="چرخه رسیدگی و ثبت رضایت مشتری — بند ۱-۵-۱-۵ و ۱-۵-۱-۸" actions={<><ExportMenu dataset="complaints" params={{ status }} label="خروجی" /><Btn s="sm" icon="plus" onClick={() => setCreateOpen(true)}>ثبت شکایت</Btn><Btn v="outline" s="sm" icon="refresh" onClick={load}>تازهمسازی</Btn></>} />
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card className="!p-4"><p className="text-[11px] text-mut font-semibold">کل شکایات</p><p className="mt-1 font-extrabold text-[19px] tnum">{fa(items.length)}</p></Card>
@@ -137,7 +138,7 @@ export function ComplaintsPage() {
             { k: 'code', l: 'کد', render: (c) => <span className="mono cell-ltr text-[11px] font-bold text-prime">{c.code}</span> },
             { k: 'customer_name', l: 'مشتری', render: (c) => <span className="font-bold text-ink">{c.customer_name}</span> },
             { k: 'subject', l: 'موضوع شکایت', render: (c) => <span className="max-w-[230px] inline-block truncate text-mut">{c.subject}</span> },
-            { k: 'severity', l: 'شدت', render: (c) => <Badge tone={PRIORITY_TONE[c.severity] ?? 'mut'}>{labelOf(PRIORITY_LABELS, c.severity)}</Badge> },
+            { k: 'severity', l: 'شدت', render: (c) => <Badge tone={SEVERITY_TONE[c.severity] ?? 'mut'}>{labelOf(SEVERITY_LABELS, c.severity)}</Badge> },
             { k: 'status', l: 'وضعیت', render: (c) => <Badge tone={COMPLAINT_STATUS_TONE[c.status]} dot>{labelOf(COMPLAINT_STATUS_LABELS, c.status)}</Badge> },
             { k: 'sla_state', l: 'SLA', render: (c) => <Badge tone={SLA_STATE_TONE[c.sla_state]}>{labelOf(SLA_STATE_LABELS, c.sla_state)}</Badge> },
             { k: 'satisfied', l: 'رضایت', render: (c) => c.satisfied ? <Badge tone="ok" dot>بله</Badge> : <Badge tone="mut">نامشخص</Badge> },
@@ -230,7 +231,7 @@ export function ComplaintDetailPage() {
           <Card>
             <div className="flex flex-wrap gap-2 mb-4">
               <Badge tone={COMPLAINT_STATUS_TONE[data.status]} dot>{labelOf(COMPLAINT_STATUS_LABELS, data.status)}</Badge>
-              <Badge tone={PRIORITY_TONE[data.severity]}>{labelOf(PRIORITY_LABELS, data.severity)}</Badge>
+              <Badge tone={SEVERITY_TONE[data.severity] ?? 'mut'}>{labelOf(SEVERITY_LABELS, data.severity)}</Badge>
               <Badge tone={SLA_STATE_TONE[data.sla_state]}>{labelOf(SLA_STATE_LABELS, data.sla_state)}</Badge>
               {data.satisfied && <Badge tone="ok" dot>رضایت کسبشده</Badge>}
             </div>

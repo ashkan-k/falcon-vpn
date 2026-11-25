@@ -49,9 +49,49 @@ class Jalali
         return [$jy, $jm, $jd];
     }
 
-    /** تاریخ شمسی به شکل ۱۴۰۵/۰۹/۰۲ */
-    public static function date(?CarbonInterface $at, bool $faDigits = true): string
+    /** نام ماه شمسی */
+    public const MONTHS = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'];
+
+    /** برچسب کوتاه شمسی برای نمودارها: ۰۹/۰۲ */
+    public static function short(CarbonInterface|string|\DateTimeInterface|null $at): string
     {
+        $at = self::normalize($at);
+        if (! $at) {
+            return '—';
+        }
+        [, $jm, $jd] = self::toJalali((int) $at->year, (int) $at->month, (int) $at->day);
+
+        return self::faDigits(sprintf('%02d/%02d', $jm, $jd));
+    }
+
+    /** نام ماه شمسی با ارقام فارسی از تاریخ داده‌شده */
+    public static function monthLabel(CarbonInterface|string|\DateTimeInterface|null $at): string
+    {
+        $at = self::normalize($at);
+        if (! $at) {
+            return '—';
+        }
+        [$jy, $jm] = self::toJalali((int) $at->year, (int) $at->month, (int) $at->day);
+
+        return self::MONTHS[$jm - 1].' '.self::faDigits((string) $jy);
+    }
+
+    /** سال شمسی */
+    public static function year(CarbonInterface|string|\DateTimeInterface|null $at): string
+    {
+        $at = self::normalize($at);
+        if (! $at) {
+            return '—';
+        }
+        [$jy] = self::toJalali((int) $at->year, (int) $at->month, (int) $at->day);
+
+        return self::faDigits((string) $jy);
+    }
+
+    /** تاریخ شمسی به شکل ۱۴۰۵/۰۹/۰۲ */
+    public static function date(CarbonInterface|string|\DateTimeInterface|null $at, bool $faDigits = true): string
+    {
+        $at = self::normalize($at);
         if (! $at) {
             return '—';
         }
@@ -62,13 +102,34 @@ class Jalali
     }
 
     /** تاریخ و ساعت شمسی به شکل ۱۴۰۵/۰۹/۰۲ ۱۵:۳۵ */
-    public static function dateTime(?CarbonInterface $at, bool $faDigits = true): string
+    public static function dateTime(CarbonInterface|string|\DateTimeInterface|null $at, bool $faDigits = true): string
     {
+        $at = self::normalize($at);
         if (! $at) {
             return '—';
         }
         $out = self::date($at, false).' '.$at->format('H:i');
 
         return $faDigits ? self::faDigits($out) : $out;
+    }
+
+    /** رشتهٔ تاریخ/ساعت را به نمونهٔ Carbon تبدیل می‌کند */
+    private static function normalize(CarbonInterface|string|\DateTimeInterface|null $at): ?CarbonInterface
+    {
+        if ($at === null || $at === '') {
+            return null;
+        }
+        if ($at instanceof CarbonInterface) {
+            return $at;
+        }
+        if ($at instanceof \DateTimeInterface) {
+            return \Illuminate\Support\Carbon::instance($at);
+        }
+
+        try {
+            return \Illuminate\Support\Carbon::parse($at);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 }
