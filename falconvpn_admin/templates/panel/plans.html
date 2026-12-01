@@ -5,7 +5,7 @@
 <div class="page-header">
   <div>
     <h1 class="page-title">پلن‌ها</h1>
-    <p class="page-subtitle">حجم، مدت و قیمت اشتراک‌هایی که ربات برای خرید نشان می‌دهد</p>
+    <p class="page-subtitle">حجم، مدت، نوع و قیمت سرویس‌هایی که ربات و فروشگاه نشان می‌دهند</p>
   </div>
   <div class="page-actions">
     <form method="post" action="{% url 'panel:plans_sync' %}" style="display:inline">{% csrf_token %}
@@ -17,19 +17,58 @@
 
 <div class="list-stats">
   <div class="list-stat-card"><div class="list-stat-label">کل پلن‌ها</div><div class="list-stat-value">{{ list_stats.total|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">🟠 حجمی</div><div class="list-stat-value">{{ list_stats.volume|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">🔵 نامحدود</div><div class="list-stat-value">{{ list_stats.unlimited|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">🎁 تست</div><div class="list-stat-value">{{ list_stats.trial|fa }}</div></div>
   <div class="list-stat-card"><div class="list-stat-label">فعال</div><div class="list-stat-value">{{ list_stats.active|fa }}</div></div>
-  <div class="list-stat-card"><div class="list-stat-label">خاموش</div><div class="list-stat-value">{{ list_stats.inactive|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">نمایش</div><div class="list-stat-value">{{ list_stats.shown|fa }}</div></div>
+</div>
+
+<div class="filter-card">
+  <form method="get" class="filter-grid">
+    <div class="filter-search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input class="search-input" name="q" value="{{ filters.q }}" placeholder="جست‌وجوی نام یا شناسه پلن">
+    </div>
+    <select class="form-select" name="cat">
+      <option value="">همه انواع</option>
+      <option value="volume" {% if filters.cat == 'volume' %}selected{% endif %}>🟠 حجمی</option>
+      <option value="unlimited" {% if filters.cat == 'unlimited' %}selected{% endif %}>🔵 نامحدود</option>
+      <option value="trial" {% if filters.cat == 'trial' %}selected{% endif %}>🎁 تست رایگان</option>
+    </select>
+    <select class="form-select" name="months">
+      <option value="">همه مدت‌ها</option>
+      {% for m in "123456789" %}
+      <option value="{{ m }}" {% if filters.months == m %}selected{% endif %}>{{ m }} ماهه</option>
+      {% endfor %}
+    </select>
+    <select class="form-select" name="src">
+      <option value="">همه منابع</option>
+      <option value="bot" {% if filters.src == 'bot' %}selected{% endif %}>فقط ربات</option>
+      <option value="shop" {% if filters.src == 'shop' %}selected{% endif %}>فقط فروشگاه</option>
+    </select>
+    <select class="form-select" name="state">
+      <option value="">همه وضعیت‌ها</option>
+      <option value="active" {% if filters.state == 'active' %}selected{% endif %}>فعال</option>
+      <option value="inactive" {% if filters.state == 'inactive' %}selected{% endif %}>خاموش</option>
+    </select>
+    <div class="filter-actions">
+      <button class="btn btn-primary btn-sm" type="submit">اعمال فیلتر</button>
+      <a class="btn btn-ghost btn-sm" href="{% url 'panel:plans' %}">پاک کردن</a>
+    </div>
+  </form>
 </div>
 
 <div class="card">
   <div class="table-wrapper">
     <table class="data-table data-table-auto">
       <colgroup>
-        <col style="width:6%">
-        <col style="width:28%">
-        <col style="width:14%">
-        <col style="width:10%">
-        <col style="width:10%">
+        <col style="width:5%">
+        <col style="width:24%">
+        <col style="width:12%">
+        <col style="width:11%">
+        <col style="width:8%">
+        <col style="width:8%">
         <col style="width:12%">
         <col style="width:8%">
         <col style="width:12%">
@@ -39,6 +78,7 @@
           <th class="col-row">#</th>
           <th>پلن</th>
           <th>شناسه</th>
+          <th>نوع</th>
           <th>حجم</th>
           <th>مدت</th>
           <th>قیمت</th>
@@ -50,10 +90,18 @@
         {% for p in plans %}
         <tr>
           <td class="col-row">{{ forloop.counter|fa }}</td>
-          <td>{{ p.emoji }} {{ p.name }}</td>
+          <td>
+            {{ p.emoji }} {{ p.name }}
+            {% if p.bot_only %}<span class="badge badge-info">ربات</span>{% endif %}
+          </td>
           <td dir="ltr">{{ p.id }}</td>
-          <td>{{ p.data_limit_gb|fa }} گیگ</td>
-          <td>{{ p.days|fa }} روز</td>
+          <td>
+            {% if p.category == 'unlimited' %}<span class="badge badge-success">🔵 نامحدود</span>
+            {% elif p.category == 'trial' %}<span class="badge badge-warning">🎁 تست</span>
+            {% else %}<span class="badge badge-info">🟠 حجمی</span>{% endif %}
+          </td>
+          <td>{{ p.limit_label }}</td>
+          <td>{{ p.months|default:1|fa }} ماهه</td>
           <td>{{ p.price|toman }}</td>
           <td>{% if p.is_active %}<span class="badge badge-success">فعال</span>{% else %}<span class="badge badge-danger">خاموش</span>{% endif %}</td>
           <td class="col-actions">
@@ -69,7 +117,7 @@
           </td>
         </tr>
         {% empty %}
-        <tr><td colspan="8"><div class="empty-state">پلنی نیست.</div></td></tr>
+        <tr><td colspan="9"><div class="empty-state">با این فیلتر پلنی پیدا نشد.</div></td></tr>
         {% endfor %}
       </tbody>
     </table>

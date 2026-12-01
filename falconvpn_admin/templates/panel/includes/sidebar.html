@@ -34,11 +34,13 @@
         <i class="fi fi-rs-credit-card"></i><span class="title">پرداخت‌ها</span>
       </a>
     </li>
+    {% if show_tickets_nav %}
     <li class="nav-item {% if active_menu == 'tickets' %}active{% endif %}">
       <a class="sub-item" href="{% url 'panel:tickets' %}">
         <i class="fi fi-rs-comment"></i><span class="title">تیکت‌ها</span>
       </a>
     </li>
+    {% endif %}
     {% if is_manager %}
     <li class="nav-item {% if active_menu == 'discounts' %}active{% endif %}">
       <a class="sub-item" href="{% url 'panel:discounts' %}">

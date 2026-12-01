@@ -37,6 +37,9 @@ def plans_payload() -> list[dict]:
         if is_trial_plan(plan_id=plan.id):
             # تست رایگان فقط داخل ربات؛ به فروشگاه وردپرس نمی‌رود
             continue
+        if getattr(plan, "bot_only", False):
+            # کاتالوگ داخلی ربات (حجمی/نامحدود) در فروشگاه نمایش داده نمی‌شود
+            continue
         rows.append(
             {
                 "id": plan.id,
@@ -138,11 +141,12 @@ def _config_name(order_id: int) -> str:
     return ""
 
 
-def _create_vpn(order: Order, plan: dict) -> tuple[str | None, str | None, str]:
+def _create_vpns(order: Order, plan: dict) -> tuple[list[tuple[str, str]], str]:
+    """ساخت/تمدید کانفیگ‌ها؛ برای هر تعداد، یک کانفیگ جدا."""
     server = VpnServer.objects.filter(id=order.server_id).first() if order.server_id else None
     client = client_for(server)
     if not client.configured:
-        return None, None, "تنظیمات Marzban در پنل کامل نیست."
+        return [], "تنظیمات Marzban در پنل کامل نیست."
 
     from .plan_volume import plan_data_limit_bytes
 
@@ -156,32 +160,72 @@ def _create_vpn(order: Order, plan: dict) -> tuple[str | None, str | None, str]:
             data_limit_bytes=limit_bytes,
         )
         if not result:
-            return None, None, f"تمدید کانفیگ {renew_username} در سرور ناموفق بود."
+            return [], f"تمدید کانفیگ {renew_username} در سرور ناموفق بود."
         link = direct_from_result(result, client, renew_username) or ""
-        return renew_username, link, ""
+        return [(renew_username, link)], ""
 
+    quantity = max(1, int(getattr(order, "quantity", 1) or 1))
     base = _config_name(order.id)
-    username = None
-    result = None
-    for attempt in range(5):
-        if base:
-            suffix = base if attempt == 0 else f"{base}{attempt + 1}"
-            username = f"falcon_{order.user_id}_{suffix}"
-        else:
-            username = generate_marzban_username(order.user_id)
-        result = client.create_user(
-            username,
-            plan["data_limit_gb"],
-            plan["days"],
-            data_limit_bytes=limit_bytes,
-        )
-        if result and client.get_user(username):
-            break
+    created: list[tuple[str, str]] = []
+    for index in range(quantity):
+        suffix_base = base
+        if base and quantity > 1 and index > 0:
+            suffix_base = f"{base}{index + 1}"
+        username = None
         result = None
-    if not result or not username:
-        return None, None, "ساخت کانفیگ در سرور ناموفق بود."
-    link = direct_from_result(result, client, username) or ""
-    return username, link, ""
+        for attempt in range(5):
+            if suffix_base:
+                suffix = suffix_base if attempt == 0 else f"{suffix_base}{attempt + 1}"
+                username = f"falcon_{order.user_id}_{suffix}"
+            else:
+                username = generate_marzban_username(order.user_id)
+            result = client.create_user(
+                username,
+                plan["data_limit_gb"],
+                plan["days"],
+                data_limit_bytes=limit_bytes,
+            )
+            if result and client.get_user(username):
+                break
+            result = None
+        if not result or not username:
+            continue
+        link = direct_from_result(result, client, username) or ""
+        created.append((username, link))
+    if not created:
+        return [], "ساخت کانفیگ در سرور ناموفق بود."
+    return created, ""
+
+
+def _fulfill_topup(order: Order) -> None:
+    """شارژ کیف پول پس از پرداخت آنلاین سفارش افزایش موجودی."""
+    from django.db.models import F
+
+    from .views import _telegram_send
+
+    amount = int(order.amount or 0)
+    if amount <= 0:
+        return
+    BotUser.objects.filter(user_id=order.user_id).update(
+        wallet_balance=F("wallet_balance") + amount
+    )
+    try:
+        with connection.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO wallet_transactions (user_id, amount, kind, description)
+                VALUES (%s, %s, 'topup', %s)
+                """,
+                [int(order.user_id), amount, f"افزایش موجودی — سفارش {order.id}"],
+            )
+    except Exception:
+        logger.warning("ثبت تراکنش کیف پول سفارش %s ناموفق بود", order.id)
+    _telegram_send(
+        int(order.user_id),
+        f"✅ <b>موجودی شما افزایش یافت</b>\n\n"
+        f"💰 مبلغ: <b>{amount:,} تومان</b>\n"
+        f"🆔 سفارش: <code>{order.id}</code>",
+    )
 
 
 def _links_for_paid(order: Order) -> dict:
@@ -207,7 +251,7 @@ def _links_for_paid(order: Order) -> dict:
     }
 
 
-def _notify_user(order: Order, plan: dict, username: str, link: str, invoice: str) -> None:
+def _notify_user(order: Order, plan: dict, created: list[tuple[str, str]], invoice: str) -> None:
     from .plan_volume import format_plan_volume
     from .views import _telegram_send, _telegram_send_config
 
@@ -222,7 +266,10 @@ def _notify_user(order: Order, plan: dict, username: str, link: str, invoice: st
             f"این مبلغ به کیف پولتان اضافه شد و فقط برای خرید VPN "
             f"داخل ربات قابل استفاده است (قابل برداشت نیست).",
         )
-    if link:
+    if not created:
+        return
+    if len(created) == 1 and created[0][1]:
+        username, link = created[0]
         text = link_message(
             plan["name"],
             plan["data_limit_gb"],
@@ -233,14 +280,26 @@ def _notify_user(order: Order, plan: dict, username: str, link: str, invoice: st
             volume_label=format_plan_volume(plan),
         )
         _telegram_send_config(order.user_id, text, link)
-    else:
-        text = (
-            f"✅ <b>پرداخت شما ثبت شد</b>\n\n"
-            f"📦 پلن: <b>{plan['name']}</b>\n"
-            f"👤 یوزرنیم پنل: <code>{username}</code>\n\n"
-            f"⚠️ لینک اتصال از سرور دریافت نشد. با پشتیبانی تماس بگیرید."
-        )
-        _telegram_send(order.user_id, text)
+        return
+
+    blocks = []
+    for index, (username, link) in enumerate(created, start=1):
+        if link:
+            blocks.append(f"{index}) <code>{username}</code>\n<code>{link}</code>")
+        else:
+            blocks.append(f"{index}) <code>{username}</code>")
+    text = (
+        f"✅ <b>سرویس‌های شما فعال شد!</b>\n\n"
+        f"📦 پلن: <b>{plan['name']}</b>\n"
+        f"📊 حجم هر کانفیگ: <b>{format_plan_volume(plan)}</b>\n"
+        f"📅 مدت: <b>{plan['days']} روز</b>\n"
+        f"👥 تعداد: <b>{len(created)}</b>\n"
+        f"🧾 شماره پیگیری: <code>{invoice}</code>\n\n"
+        f"🔗 <b>لینک‌های اتصال</b>\n\n" + "\n\n".join(blocks) + "\n\n"
+        f"برای مدیریت و راهنمای اتصال، از «🔗 سرویس های من» استفاده کنید."
+    )
+    first_link = next((link for _, link in created if link), None)
+    _telegram_send_config(order.user_id, text, first_link)
 
 
 def fulfill_order(order: Order, ref_id: str, wc_order_id: int | None) -> tuple[int, dict]:
@@ -259,9 +318,26 @@ def fulfill_order(order: Order, ref_id: str, wc_order_id: int | None) -> tuple[i
         if locked.status in {"cancelled", "failed"}:
             return 409, {"ok": False, "error": "این سفارش لغو شده و قابل فعال‌سازی نیست."}
 
-        username, link, err = _create_vpn(locked, plan)
-        if not username:
+        if (getattr(locked, "kind", "service") or "service") == "topup":
+            _fulfill_topup(locked)
+            locked.status = "paid"
+            locked.payment_method = "online"
+            locked.reviewed_at = timezone.now()
+            locked.save()
+            Payment.objects.filter(order_id=locked.id, payment_type="finopal").update(status="paid")
+            return 200, {
+                "ok": True,
+                "already": False,
+                "username": "",
+                "direct_link": "",
+                "invoice": "",
+            }
+
+        created, err = _create_vpns(locked, plan)
+        if not created:
             return 502, {"ok": False, "error": err}
+        username = created[-1][0]
+        link = created[-1][1]
 
         note = (locked.admin_note or "").strip()
         extra = f"finopal:{ref_id or '-'}"
@@ -281,7 +357,7 @@ def fulfill_order(order: Order, ref_id: str, wc_order_id: int | None) -> tuple[i
     except Exception:
         logger.warning("صدور فاکتور سفارش %s ناموفق بود", locked.id)
     try:
-        _notify_user(locked, plan, username, link or "", invoice)
+        _notify_user(locked, plan, created, invoice)
     except Exception:
         logger.exception("اطلاع‌رسانی سفارش %s ناموفق بود", locked.id)
     return 200, {

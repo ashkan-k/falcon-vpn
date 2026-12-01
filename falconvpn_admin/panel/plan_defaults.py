@@ -65,6 +65,19 @@ def ensure_plans_table() -> None:
             )
             """
         )
+        # ستون‌های جدید (نوع/مدت/منبع) — ممکن است ربات هنوز ALTER نکرده باشد
+        cur.execute("PRAGMA table_info(plans)")
+        columns = {row[1] for row in cur.fetchall()}
+        if "category" not in columns:
+            cur.execute("ALTER TABLE plans ADD COLUMN category TEXT DEFAULT 'volume'")
+        if "months" not in columns:
+            cur.execute("ALTER TABLE plans ADD COLUMN months INTEGER DEFAULT 1")
+        if "bot_only" not in columns:
+            cur.execute("ALTER TABLE plans ADD COLUMN bot_only INTEGER DEFAULT 0")
+        cur.execute(
+            "UPDATE plans SET category='trial' WHERE id IN ('plan_trial_500m','plan_trial_5g')"
+        )
+        cur.execute("UPDATE plans SET months=1 WHERE months IS NULL OR months = 0")
 
 
 def seed_default_plans() -> None:

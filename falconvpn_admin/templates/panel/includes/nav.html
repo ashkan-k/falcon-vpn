@@ -21,11 +21,13 @@
   <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="1" y="4" width="22" height="16" rx="2"/><path d="M1 10h22"/></svg></span>
   <span>پرداخت‌ها</span>
 </a>
+{% if show_tickets_nav %}
 <a class="sidebar-nav-item {% if active_menu == 'tickets' %}active{% endif %}" href="{% url 'panel:tickets' %}">
   <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M15 5v2M15 11v2M15 17v2M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg></span>
   <span>تیکت‌ها</span>
   {% if nav_tickets %}<span class="nav-badge">{{ nav_tickets|fa }}</span>{% endif %}
 </a>
+{% endif %}
 {% if is_manager %}
 <a class="sidebar-nav-item {% if active_menu == 'accounting' %}active{% endif %}" href="{% url 'panel:accounting' %}">
   <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>

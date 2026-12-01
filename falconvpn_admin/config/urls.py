@@ -4,6 +4,7 @@ from django.shortcuts import redirect
 from django.urls import include, path
 
 from panel.site import falcon_admin
+from panel import guide_views
 import panel.admin  # noqa: F401
 
 
@@ -15,6 +16,7 @@ def home(request):
 
 
 urlpatterns = [
+    path("s/<str:token>/", guide_views.service_guide, name="service_guide"),
     path("falcon/admin/", falcon_admin.urls),
     path("falcon/", home, name="falcon_home"),
     path("falcon/", include("panel.urls")),

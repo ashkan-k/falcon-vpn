@@ -40,7 +40,6 @@
   <a class="quick-card" href="{% url 'panel:orders' %}?tab=paid"><div class="quick-value">{{ stats.paid|fa }}</div><div class="quick-label">پرداخت‌شده</div></a>
   <a class="quick-card" href="{% url 'panel:orders' %}"><div class="quick-value">{{ orders_week|default:0|fa }}</div><div class="quick-label">فروش ۷ روز</div></a>
   <a class="quick-card" href="{% url 'panel:users' %}"><div class="quick-value">{{ stats.users_total|fa }}</div><div class="quick-label">کل کاربران</div></a>
-  <a class="quick-card" href="{% url 'panel:tickets' %}"><div class="quick-value">{{ open_tickets|default:0|fa }}</div><div class="quick-label">تیکت باز</div></a>
 </div>
 
 <div class="dashboard-charts-grid">

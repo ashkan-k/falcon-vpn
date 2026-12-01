@@ -33,4 +33,6 @@ def panel_flags(request):
         "nav_pending": pending,
         "nav_receipts": receipts,
         "nav_tickets": tickets,
+        # ساخت تیکت در ربات حذف شده؛ با True فقط تاریخچه تیکت‌های قدیمی نمایش داده می‌شود.
+        "show_tickets_nav": False,
     }

@@ -61,7 +61,10 @@ CREATE TABLE IF NOT EXISTS plans (
     price INTEGER NOT NULL,
     emoji TEXT DEFAULT '⚡',
     is_active INTEGER DEFAULT 1,
-    sort_order INTEGER DEFAULT 0
+    sort_order INTEGER DEFAULT 0,
+    category TEXT DEFAULT 'volume',
+    months INTEGER DEFAULT 1,
+    bot_only INTEGER DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS bot_settings (
@@ -151,11 +154,26 @@ class Database:
             "referral_user_id": "ALTER TABLE orders ADD COLUMN referral_user_id INTEGER",
             "refunded": "ALTER TABLE orders ADD COLUMN refunded INTEGER DEFAULT 0",
             "renew_username": "ALTER TABLE orders ADD COLUMN renew_username TEXT",
+            "quantity": "ALTER TABLE orders ADD COLUMN quantity INTEGER DEFAULT 1",
+            "unit_price": "ALTER TABLE orders ADD COLUMN unit_price INTEGER",
+            "kind": "ALTER TABLE orders ADD COLUMN kind TEXT DEFAULT 'service'",
         }
         for col, ddl in alters.items():
             if col not in cols:
                 await self._conn.execute(ddl)
                 logger.info("ستون orders.%s اضافه شد", col)
+
+        cur = await self._conn.execute("PRAGMA table_info(plans)")
+        plan_cols = {row[1] for row in await cur.fetchall()}
+        plan_alters = {
+            "category": "ALTER TABLE plans ADD COLUMN category TEXT DEFAULT 'volume'",
+            "months": "ALTER TABLE plans ADD COLUMN months INTEGER DEFAULT 1",
+            "bot_only": "ALTER TABLE plans ADD COLUMN bot_only INTEGER DEFAULT 0",
+        }
+        for col, ddl in plan_alters.items():
+            if col not in plan_cols:
+                await self._conn.execute(ddl)
+                logger.info("ستون plans.%s اضافه شد", col)
 
         cur = await self._conn.execute("PRAGMA table_info(users)")
         user_cols = {row[1] for row in await cur.fetchall()}
@@ -164,6 +182,8 @@ class Database:
             "referred_by": "ALTER TABLE users ADD COLUMN referred_by INTEGER",
             "referral_percent": "ALTER TABLE users ADD COLUMN referral_percent INTEGER",
             "trial_used": "ALTER TABLE users ADD COLUMN trial_used INTEGER DEFAULT 0",
+            "trial_credit": "ALTER TABLE users ADD COLUMN trial_credit INTEGER DEFAULT 0",
+            "invite_rewarded": "ALTER TABLE users ADD COLUMN invite_rewarded INTEGER DEFAULT 0",
         }
         for col, ddl in user_alters.items():
             if col not in user_cols:
@@ -205,8 +225,24 @@ class Database:
             await self._conn.execute(
                 "ALTER TABLE payment_cards ADD COLUMN bank TEXT NOT NULL DEFAULT ''"
             )
+        await self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS wallet_transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                amount INTEGER NOT NULL,
+                kind TEXT NOT NULL DEFAULT 'other',
+                description TEXT NOT NULL DEFAULT '',
+                created_at TEXT DEFAULT (datetime('now','localtime'))
+            )
+            """
+        )
+        await self._conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_wallet_tx_user ON wallet_transactions(user_id)"
+        )
         await self._conn.commit()
         await self._seed_default_plans()
+        await self._seed_catalog_plans()
         await self._seed_default_settings()
         await self._migrate_legacy_payment_card()
 
@@ -238,6 +274,51 @@ class Database:
             inserted = True
         if inserted:
             logger.info("پلن‌های پیش‌فرضِ جاافتاده در دیتابیس ثبت شدند")
+
+    async def _seed_catalog_plans(self) -> None:
+        """کاتالوگ خرید سرویس (حجمی/نامحدود) — فقط یک‌بار درج می‌شود."""
+        from utils.catalog import (
+            CATALOG_SEED,
+            CATEGORY_UNLIMITED,
+            CATEGORY_VOLUME,
+            TRIAL_5G_DAYS,
+            TRIAL_5G_GB,
+            TRIAL_5G_PLAN_ID,
+            catalog_plan_name,
+        )
+
+        for index, (plan_id, gb, months, days, price, emoji) in enumerate(CATALOG_SEED):
+            category = CATEGORY_UNLIMITED if plan_id.startswith("unl_") else CATEGORY_VOLUME
+            name = catalog_plan_name(category, months, gb)
+            await self._execute(
+                """
+                INSERT INTO plans (
+                    id, name, data_limit_gb, days, price, emoji,
+                    is_active, sort_order, category, months, bot_only
+                )
+                VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1)
+                ON CONFLICT(id) DO UPDATE SET
+                    category = excluded.category,
+                    months = excluded.months,
+                    bot_only = 1
+                """,
+                (plan_id, name, gb, days, price, emoji, 100 + index, category, months),
+            )
+
+        await self._execute(
+            """
+            INSERT INTO plans (
+                id, name, data_limit_gb, days, price, emoji,
+                is_active, sort_order, category, months, bot_only
+            )
+            VALUES (?, ?, ?, ?, 0, ?, 0, 0, 'trial', 0, 1)
+            ON CONFLICT(id) DO UPDATE SET bot_only = 1, category = 'trial'
+            """,
+            (TRIAL_5G_PLAN_ID, "تست هدیه ۵ گیگابایت", TRIAL_5G_GB, TRIAL_5G_DAYS, "🎁"),
+        )
+        await self._execute(
+            "UPDATE plans SET bot_only = 1, category = 'trial' WHERE id = 'plan_trial_500m'"
+        )
 
     async def _seed_default_settings(self) -> None:
         """فقط کلیدهای گم‌شده را از پیش‌فرض پر می‌کند (مقادیر موجود را عوض نمی‌کند)."""
@@ -382,6 +463,54 @@ class Database:
             (user_id,),
         )
 
+    async def get_trial_credit(self, user_id: int) -> int:
+        user = await self.get_user(user_id)
+        return max(0, int((user or {}).get("trial_credit") or 0))
+
+    async def add_trial_credit(self, user_id: int, delta: int = 1) -> int:
+        await self._execute(
+            "UPDATE users SET trial_credit = COALESCE(trial_credit, 0) + ? WHERE user_id = ?",
+            (int(delta), user_id),
+        )
+        return await self.get_trial_credit(user_id)
+
+    async def consume_trial_credit(self, user_id: int) -> bool:
+        """یک تست هدیه را مصرف می‌کند (اتمیک)."""
+        assert self._conn is not None
+        cur = await self._conn.execute(
+            """
+            UPDATE users SET trial_credit = trial_credit - 1
+            WHERE user_id = ? AND COALESCE(trial_credit, 0) > 0
+            """,
+            (user_id,),
+        )
+        await self._conn.commit()
+        return cur.rowcount > 0
+
+    async def credit_inviter_once(self, invitee_id: int) -> int | None:
+        """برای هر کاربر دعوت‌شده فقط یک‌بار به دعوت‌کننده تست هدیه می‌دهد."""
+        invitee = await self.get_user(invitee_id)
+        if not invitee:
+            return None
+        referrer_id = int(invitee.get("referred_by") or 0)
+        if referrer_id <= 0 or referrer_id == invitee_id:
+            return None
+        if int(invitee.get("invite_rewarded") or 0):
+            return None
+        if not await self.get_user(referrer_id):
+            return None
+        updated = await self._execute(
+            """
+            UPDATE users SET invite_rewarded = 1
+            WHERE user_id = ? AND COALESCE(invite_rewarded, 0) = 0
+            """,
+            (invitee_id,),
+        )
+        if not updated:
+            return None
+        await self.add_trial_credit(referrer_id, 1)
+        return referrer_id
+
     async def set_referred_by(self, user_id: int, referrer_id: int) -> bool:
         """آخرین معرف را روی کاربر ذخیره می‌کند (پاداش از روی هر سفارش جدا حساب می‌شود)."""
         if user_id == referrer_id or referrer_id <= 0:
@@ -398,6 +527,19 @@ class Database:
         )
         refreshed = await self.get_user(user_id)
         return bool(refreshed and int(refreshed.get("referred_by") or 0) == referrer_id)
+
+    async def count_services(self, user_id: int) -> int:
+        """تعداد سرویس‌های خریداری‌شده (با احتساب تعداد هر سفارش)."""
+        row = await self._fetchone(
+            """
+            SELECT COALESCE(SUM(MAX(COALESCE(quantity, 1), 1)), 0) AS c
+            FROM orders
+            WHERE user_id = ? AND status = 'paid' AND amount > 0
+              AND COALESCE(kind, 'service') = 'service'
+            """,
+            (user_id,),
+        )
+        return int(row["c"]) if row else 0
 
     async def count_paid_orders(self, user_id: int, exclude_order_id: int | None = None) -> int:
         if exclude_order_id:
@@ -422,14 +564,54 @@ class Database:
         user = await self.get_user(user_id)
         return int((user or {}).get("wallet_balance") or 0)
 
-    async def add_wallet(self, user_id: int, delta: int) -> int:
-        await self._execute(
-            "UPDATE users SET wallet_balance = COALESCE(wallet_balance, 0) + ? WHERE user_id = ?",
-            (int(delta), user_id),
-        )
+    async def add_wallet(
+        self,
+        user_id: int,
+        delta: int,
+        *,
+        kind: str = "other",
+        description: str = "",
+    ) -> int:
+        delta = int(delta)
+        if delta:
+            await self._execute(
+                "UPDATE users SET wallet_balance = COALESCE(wallet_balance, 0) + ? WHERE user_id = ?",
+                (delta, user_id),
+            )
+            await self.record_wallet_tx(user_id, delta, kind, description)
         return await self.get_wallet(user_id)
 
-    async def try_debit_wallet(self, user_id: int, amount: int) -> bool:
+    async def record_wallet_tx(
+        self, user_id: int, amount: int, kind: str = "other", description: str = ""
+    ) -> int:
+        return await self._execute(
+            """
+            INSERT INTO wallet_transactions (user_id, amount, kind, description)
+            VALUES (?, ?, ?, ?)
+            """,
+            (user_id, int(amount), kind, (description or "")[:200]),
+        )
+
+    async def list_wallet_tx(self, user_id: int, limit: int = 10) -> list[dict]:
+        return await self._fetchall(
+            """
+            SELECT amount, kind, description, created_at
+            FROM wallet_transactions
+            WHERE user_id = ?
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (user_id, int(limit)),
+        )
+
+    async def try_debit_wallet(
+        self,
+        user_id: int,
+        amount: int,
+        *,
+        kind: str = "purchase",
+        description: str = "",
+    ) -> bool:
         """کسر اتمیک اگر موجودی کافی باشد."""
         amount = int(amount)
         if amount <= 0:
@@ -444,7 +626,10 @@ class Database:
             (amount, user_id, amount),
         )
         await self._conn.commit()
-        return cur.rowcount > 0
+        if cur.rowcount > 0:
+            await self.record_wallet_tx(user_id, -amount, kind, description)
+            return True
+        return False
 
     async def count_referral_buyers(self, referrer_id: int) -> int:
         row = await self._fetchone(
@@ -506,7 +691,12 @@ class Database:
         except Exception:
             # UNIQUE order_id — قبلاً ثبت شده
             return None
-        await self.add_wallet(referrer_id, commission)
+        await self.add_wallet(
+            referrer_id,
+            commission,
+            kind="referral",
+            description=f"پاداش دعوت — سفارش {order_id}",
+        )
         return {
             "order_id": order_id,
             "buyer_id": buyer_id,
@@ -608,15 +798,18 @@ class Database:
         config_name: str | None = None,
         referral_user_id: int | None = None,
         renew_username: str | None = None,
+        quantity: int = 1,
+        unit_price: int | None = None,
+        kind: str = "service",
     ) -> int:
         return await self._execute(
             """
             INSERT INTO orders (
                 user_id, plan_name, amount, payment_method, status,
                 discount_code, server_id, reseller_user_id, config_name,
-                referral_user_id, renew_username
+                referral_user_id, renew_username, quantity, unit_price, kind
             )
-            VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 user_id,
@@ -629,6 +822,9 @@ class Database:
                 config_name,
                 referral_user_id,
                 renew_username,
+                max(1, int(quantity or 1)),
+                int(unit_price if unit_price is not None else amount),
+                kind or "service",
             ),
         )
 
@@ -805,6 +1001,38 @@ class Database:
             "SELECT * FROM plans ORDER BY sort_order ASC, price ASC"
         )
 
+    async def get_catalog_plans(
+        self,
+        category: str,
+        months: int | None = None,
+    ) -> list[dict]:
+        """پلن‌های کاتالوگ ربات (حجمی/نامحدود) — مرتب بر اساس حجم."""
+        if months is None:
+            rows = await self._fetchall(
+                """
+                SELECT * FROM plans
+                WHERE is_active = 1 AND bot_only = 1 AND category = ?
+                ORDER BY months ASC, data_limit_gb ASC
+                """,
+                (category,),
+            )
+        else:
+            rows = await self._fetchall(
+                """
+                SELECT * FROM plans
+                WHERE is_active = 1 AND bot_only = 1 AND category = ? AND months = ?
+                ORDER BY data_limit_gb ASC
+                """,
+                (category, int(months)),
+            )
+        return [self._plan_row_to_dict(r) for r in rows]
+
+    async def get_catalog_plan(self, plan_id: str) -> Optional[dict]:
+        row = await self._fetchone(
+            "SELECT * FROM plans WHERE id = ? AND bot_only = 1", (plan_id,)
+        )
+        return self._plan_row_to_dict(row) if row else None
+
     async def get_plans_dict(self, active_only: bool = True) -> dict:
         rows = await self.get_all_plans(active_only=active_only)
         return {r["id"]: self._plan_row_to_dict(r) for r in rows}
@@ -824,6 +1052,9 @@ class Database:
             "emoji": row.get("emoji") or "⚡",
             "is_active": bool(row.get("is_active", 1)),
             "sort_order": int(row.get("sort_order") or 0),
+            "category": row.get("category") or "volume",
+            "months": int(row.get("months") or 1),
+            "bot_only": bool(row.get("bot_only") or 0),
         }
 
     async def create_plan(

@@ -1,0 +1,14 @@
+{
+ "users": {
+  "falcon_704512309_trial": {
+   "username": "falcon_704512309_trial",
+   "status": "active",
+   "used_traffic": 120586240,
+   "lifetime_used_traffic": 120586240,
+   "data_limit": 524288000,
+   "expire": 1796413280,
+   "online_at": 1796153840,
+   "created_at": "2026-12-01T23:11:20"
+  }
+ }
+}

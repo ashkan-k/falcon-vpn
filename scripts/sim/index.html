@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Falcon VPN — شبیه‌ساز تلگرام</title>
+<style>
+  :root{
+    --bg:#0b1220; --panel:#111a2b; --panel2:#16233a; --line:#22304a;
+    --txt:#e8eefc; --muted:#93a3bd; --accent:#f5a524; --accent2:#2aabee;
+    --bot:#17253c; --user:#1f4d3a; --ok:#2ecc71;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Vazirmatn","Segoe UI",Tahoma,sans-serif;background:
+    radial-gradient(1200px 600px at 80% -10%, #17253f 0%, transparent 60%), var(--bg);
+    color:var(--txt);height:100vh;overflow:hidden}
+  .app{display:flex;height:100vh}
+  /* سایدبار */
+  .side{width:330px;flex:0 0 330px;background:var(--panel);border-left:1px solid var(--line);
+    padding:18px;display:flex;flex-direction:column;gap:14px;overflow:auto}
+  .brand{display:flex;align-items:center;gap:10px}
+  .logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#f5a524,#ff7a18);
+    display:grid;place-items:center;font-size:22px}
+  .brand h1{font-size:16px;margin:0}
+  .brand p{margin:2px 0 0;font-size:11px;color:var(--muted)}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px}
+  .card h2{font-size:12px;margin:0 0 10px;color:var(--muted);font-weight:600;letter-spacing:.3px}
+  .btn{display:block;width:100%;text-align:right;background:#1d2c46;color:var(--txt);border:1px solid var(--line);
+    border-radius:10px;padding:9px 12px;font-size:13px;margin-bottom:7px;cursor:pointer;font-family:inherit}
+  .btn:hover{background:#243858;border-color:#31486e}
+  .btn.primary{background:linear-gradient(135deg,#f5a524,#ff8a00);color:#1a1206;border:0;font-weight:700}
+  .btn.ghost{background:transparent}
+  .links a{display:flex;justify-content:space-between;align-items:center;color:var(--accent2);
+    text-decoration:none;font-size:12.5px;padding:7px 0;border-bottom:1px dashed #24334d}
+  .links a:last-child{border-bottom:0}
+  .links span{color:var(--muted);font-size:11px}
+  /* چت */
+  .chat{flex:1;display:flex;flex-direction:column;min-width:0;background:
+    linear-gradient(180deg,#0d1526 0%,#0a1120 100%)}
+  .topbar{height:60px;display:flex;align-items:center;gap:10px;padding:0 18px;border-bottom:1px solid var(--line);
+    background:#0e1829}
+  .avatar{width:36px;height:36px;border-radius:50%;background:#20314c;display:grid;place-items:center}
+  .topbar b{font-size:13.5px}
+  .topbar small{display:block;color:var(--muted);font-size:11px}
+  .screen{flex:1;overflow:auto;padding:20px 22px 10px;display:flex;flex-direction:column;gap:10px}
+  .msg{max-width:640px;padding:10px 13px;border-radius:14px;font-size:13.5px;line-height:1.85;
+    white-space:pre-wrap;word-break:break-word;position:relative;animation:pop .18s ease-out}
+  @keyframes pop{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
+  .msg.bot{align-self:flex-start;background:var(--bot);border:1px solid #21314c;border-bottom-right-radius:5px}
+  .msg.user{align-self:flex-end;background:var(--user);border:1px solid #2a6a4f;border-bottom-left-radius:5px}
+  .msg code{background:#0b1424;padding:1px 5px;border-radius:5px;font-family:Consolas,monospace;
+    font-size:12px;color:#8ee6c8;direction:ltr;display:inline-block;max-width:100%}
+  .msg i{color:#a9b8d1}
+  .msg b{color:#fff}
+  .time{font-size:10px;color:#6c7f9c;margin-top:5px;display:block}
+  .toast{align-self:center;background:#243350;color:#cfe0ff;font-size:11.5px;border-radius:999px;
+    padding:4px 12px;border:1px solid #2f4468}
+  .toast.alert{background:#4a2a12;border-color:#7a4a1c;color:#ffd8a8}
+  .kbd{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+  .kbd.inline{flex-direction:column;gap:6px}
+  .kbd.inline .row{display:flex;gap:6px;flex-wrap:wrap}
+  .ibtn{background:#1b3556;border:1px solid #2b4c78;color:#cfe6ff;border-radius:9px;padding:6px 11px;
+    font-size:12.5px;cursor:pointer;font-family:inherit;transition:.12s}
+  .ibtn:hover{background:#22456e;transform:translateY(-1px)}
+  .ibtn.url{color:#9fd0ff}
+  .photo{max-width:260px;border-radius:10px;display:block;margin:8px 0;background:#fff;padding:6px}
+  .reply{margin:0 18px 8px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+  .reply button{background:#1a2942;color:#dbe7f8;border:1px solid #2a3d5c;border-radius:8px;padding:8px 14px;
+    font-size:12.5px;cursor:pointer;font-family:inherit}
+  .reply button:hover{background:#233755}
+  .composer{display:flex;gap:8px;padding:10px 18px 16px;border-top:1px solid var(--line);background:#0e1829}
+  .composer input{flex:1;background:#16233a;border:1px solid #24334d;color:var(--txt);border-radius:10px;
+    padding:10px 12px;font-family:inherit;font-size:13px;outline:none}
+  .composer input:focus{border-color:#35507a}
+  .send{background:var(--accent2);color:#08131f;border:0;border-radius:10px;padding:0 18px;font-weight:700;
+    cursor:pointer;font-family:inherit}
+  .pill{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);
+    background:#16233a;border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+  .hint{font-size:11px;color:var(--muted);line-height:1.9}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="logo">🦅</div>
+      <div style="min-width:0">
+        <h1>Falcon VPN</h1>
+        <p>شبیه‌ساز تلگرام — هندلرهای واقعی ربات</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>کنترل تست</h2>
+      <button class="btn primary" id="btn-start" onclick="act('/api/start',{})">▶️ شروع گفتگو (/start)</button>
+      <button class="btn" id="btn-invite" onclick="act('/api/invite',{})">🎁 دعوت یک کاربر تازه</button>
+      <button class="btn" id="btn-reset" onclick="act('/api/reset',{})">♻️ ریست گفتگو و دیتابیس</button>
+      <button class="btn ghost" onclick="act('/api/send',{text:'👥 کاربران'})">👥 منوی ادمین</button>
+    </div>
+
+    <div class="card">
+      <h2>میان‌بر دکمه‌های اصلی</h2>
+      <button class="btn" onclick="act('/api/send',{text:'🎁 تست رایگان ۵۰۰ مگ'})">🎁 تست رایگان ۵۰۰ مگ</button>      <button class="btn" onclick="act('/api/send',{text:'🛒 خرید سرویس'})">🛒 خرید سرویس</button>
+      <button class="btn" onclick="act('/api/send',{text:'🔗 سرویس های من'})">🔗 سرویس های من</button>
+      <button class="btn" onclick="act('/api/send',{text:'📊 داشبورد من'})">📊 داشبورد من</button>
+      <button class="btn" onclick="act('/api/send',{text:'💰 کیف پول و دعوت'})">💰 کیف پول و دعوت</button>
+      <button class="btn" onclick="act('/api/send',{text:'📞 پشتیبانی'})">📞 پشتیبانی</button>
+    </div>
+
+    <div class="card links">
+      <h2>لینک مستقیم صفحات</h2>
+      <a href="http://127.0.0.1:8010/falcon/dashboard/" target="_blank">داشبورد پنل <span>/falcon/dashboard/</span></a>
+      <a href="http://127.0.0.1:8010/falcon/orders/" target="_blank">سفارش‌ها <span>/falcon/orders/</span></a>
+      <a href="http://127.0.0.1:8010/falcon/plans/" target="_blank">پلن‌ها <span>/falcon/plans/</span></a>
+      <a href="http://127.0.0.1:8010/falcon/users/" target="_blank">کاربران <span>/falcon/users/</span></a>
+      <a href="http://127.0.0.1:8010/falcon/settings/" target="_blank">تنظیمات ربات <span>/falcon/settings/</span></a>
+    </div>
+
+    <div class="card">
+      <h2>وضعیت</h2>
+      <div class="hint" id="status">در حال بارگذاری…</div>
+      <div class="hint" style="margin-top:8px">
+        Marzban قلابی: <code>127.0.0.1:8099</code><br>
+        دیتابیس: <code>scripts/sim/state/bot_sim.db</code>
+      </div>
+    </div>
+  </aside>
+
+  <main class="chat">
+    <div class="topbar">
+      <div class="avatar">🦅</div>
+      <div>
+        <b>Falcon VPN</b>
+        <small id="subtitle">ربات · آنلاین</small>
+      </div>
+      <div style="margin-right:auto;display:flex;gap:8px">
+        <span class="pill" id="userpill">—</span>
+      </div>
+    </div>
+    <div class="screen" id="screen"></div>
+    <div class="reply" id="reply"></div>
+    <div class="composer">
+      <input id="input" placeholder="پیام یا عدد را بنویسید…" onkeydown="if(event.key==='Enter')send()" />
+      <button class="send" id="send" onclick="send()">ارسال</button>
+    </div>
+  </main>
+</div>
+
+<script>
+let lastId = 0, busy = false;
+const screen = document.getElementById('screen');
+
+function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function renderText(t){
+  // پیام‌ها HTML تلگرامی دارند (<b>,<code>,<i>); فقط تگ‌های مجاز را نگه می‌داریم
+  return (t||'')
+    .replace(/&/g,'&amp;')
+    .replace(/&lt;(\/?)(b|strong|i|em|code|u|s|a)([^&]*?)&gt;/g, '<$1$2$3>')
+    .replace(/&lt;a href="([^"]+)"&gt;/g, '<a href="$1" target="_blank">')
+    .replace(/&lt;\/a&gt;/g, '</a>');
+}
+
+function markupEl(markup){
+  if(!markup) return null;
+  const box = document.createElement('div');
+  if(markup.type === 'inline'){
+    box.className = 'kbd inline';
+    markup.rows.forEach(row=>{
+      const r = document.createElement('div');
+      r.className='row';
+      row.forEach(b=>{
+        const el = document.createElement('button');
+        el.className = 'ibtn' + (b.url ? ' url' : '');
+        el.textContent = b.text;
+        if(b.url){
+          el.dataset.url = b.url;
+          el.onclick = ()=> window.open(b.url, '_blank');
+        }else if(b.callback_data){
+          el.dataset.cb = b.callback_data;
+          el.onclick = ()=> act('/api/callback',{data:b.callback_data});
+        }
+        r.appendChild(el);
+      });
+      box.appendChild(r);
+    });
+  }
+  return box;
+}
+
+function addEvent(ev){
+  if(ev.kind === 'toast'){
+    const t = document.createElement('div');
+    t.className = 'toast' + (ev.alert ? ' alert' : '');
+    t.textContent = ev.text;
+    screen.appendChild(t);
+  }else if(ev.kind === 'click'){
+    const d = document.createElement('div');
+    d.className='toast'; d.textContent = '🖱 ' + ev.text; screen.appendChild(d);
+  }else{
+    const d = document.createElement('div');
+    d.className = 'msg ' + (ev.from === 'user' ? 'user' : 'bot');
+    d.innerHTML = renderText(ev.text);
+    if(ev.photo){
+      const img = document.createElement('img');
+      img.className='photo'; img.src = ev.photo; img.alt='QR';
+      d.appendChild(img);
+    }
+    const m = markupEl(ev.markup);
+    if(m) d.appendChild(m);
+    const time = document.createElement('span');
+    time.className='time'; time.textContent = (ev.at||'') + (ev.to ? ' · برای ' + ev.to : '');
+    d.appendChild(time);
+    screen.appendChild(d);
+  }
+  screen.scrollTop = screen.scrollHeight;
+}
+
+function renderMenu(rows){
+  const box = document.getElementById('reply');
+  box.innerHTML = '';
+  (rows||[]).forEach(row=>row.forEach(txt=>{
+    const b = document.createElement('button');
+    b.textContent = txt;
+    b.dataset.menu = txt;
+    b.onclick = ()=> act('/api/send',{text:txt});
+    box.appendChild(b);
+  }));
+}
+
+async function poll(){
+  try{
+    const r = await fetch('/api/state');
+    const s = await r.json();
+    document.getElementById('subtitle').textContent =
+      `${s.user.first_name} · @${s.user.username} · ${s.user.id}`;
+    document.getElementById('userpill').textContent = '👤 ' + s.user.id;
+    document.getElementById('status').textContent =
+      `پیام‌ها: ${s.events.length} · آخرین به‌روزرسانی: ${new Date().toLocaleTimeString('fa-IR')}`;
+    s.events.filter(e=>e.id>lastId).forEach(addEvent);
+    lastId = s.events.reduce((m,e)=>Math.max(m,e.id), lastId);
+    renderMenu(s.menu);
+  }catch(e){}
+}
+
+async function act(url, body){
+  if(busy) return; busy = true;
+  try{
+    await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+    await poll();
+    if(url.includes('reset')) { lastId = 0; screen.innerHTML=''; }
+  }finally{ busy = false; }
+}
+
+function send(){
+  const el = document.getElementById('input');
+  const text = el.value.trim();
+  if(!text) return;
+  el.value='';
+  act('/api/send',{text});
+}
+
+async function runFlow(name){
+  const flows = {
+    trial: [['start',{}],['send',{text:'🎁 تست رایگان ۵۰۰ مگ'}],['send',{text:'🎁 تست رایگان ۵۰۰ مگ'}],['invite',{}],['callback',{data:'trial:check'}]],
+    dashboard: [['start',{}],['send',{text:'📊 داشبورد من'}],['callback',{data:'dash:topup'}],['callback',{data:'dash:topup:200000'}],['callback',{data:'dash:topup:card:200000'}],['send',{text:'123456789'}],['callback',{data:'dash:tx'}]],
+    buy: [['start',{}],['send',{text:'🛒 خرید سرویس'}],['callback',{data:'buy:cat:volume'}],['callback',{data:'buy:mon:volume:1'}],['callback',{data:'buy:plan:vol_50_1'}],['callback',{data:'buy:qty:2'}],['send',{text:'ashkan'}],['callback',{data:'pay:card'}]],
+    menu: [['start',{}],['send',{text:'📞 پشتیبانی'}],['send',{text:'ℹ️ راهنما'}]],
+    services: [['start',{}],['send',{text:'🎁 تست رایگان ۵۰۰ مگ'}],['send',{text:'🔗 سرویس های من'}],['callback',{data:'svc:open:falcon_704512309_trial'}],['callback',{data:'svc:vol:falcon_704512309_trial'}],['callback',{data:'svc:days:falcon_704512309_trial'}],['callback',{data:'svc:cfg:falcon_704512309_trial'}],['callback',{data:'svc:toggle:falcon_704512309_trial'}]],
+    guide: [['start',{}],['send',{text:'🎁 تست رایگان ۵۰۰ مگ'}],['send',{text:'🔗 سرویس های من'}],['callback',{data:'svc:open:falcon_704512309_trial'}],['callback',{data:'svc:guide:falcon_704512309_trial'}]]
+  };
+  const steps = flows[name];
+  if(!steps) return;
+  await act('/api/reset',{});
+  screen.innerHTML=''; lastId=0;
+  for(const [kind, payload] of steps){
+    await act('/api/'+kind, payload);
+    await new Promise(r=>setTimeout(r, 1100));
+  }
+  const url = document.querySelector('[data-url^="http://127.0.0.1:8010/s/"]');
+  if(name==='guide' && url){ window.location.href = url.dataset.url; }
+}
+
+poll();
+setInterval(poll, 900);
+const params = new URLSearchParams(window.location.search);
+const flowName = params.get('flow');
+if(flowName){ setTimeout(()=>runFlow(flowName), 800); }
+</script>
+</body>
+</html>

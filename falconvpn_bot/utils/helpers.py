@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import html
+import re
 import secrets
 import string
 from datetime import datetime
 from urllib.parse import urlparse
 
 import jdatetime
+
+from config import format_price_fa, to_fa_digits
 
 _DIRECT_SCHEMES = ("vless://", "vmess://", "trojan://", "ss://", "hy2://", "hysteria://")
 
@@ -18,12 +21,57 @@ def generate_marzban_username(user_id: int) -> str:
     return f"falcon_{user_id}_{suffix}"
 
 
+_RANDOM_WORDS = (
+    "falcon",
+    "sky",
+    "cloud",
+    "storm",
+    "wind",
+    "rocket",
+    "star",
+    "moon",
+    "sun",
+    "river",
+    "ocean",
+    "tiger",
+    "lion",
+    "eagle",
+    "wolf",
+    "hawk",
+    "fox",
+    "bear",
+    "panda",
+    "comet",
+    "nova",
+    "orbit",
+    "pulse",
+    "flash",
+    "bolt",
+    "wave",
+    "peak",
+    "stone",
+    "iron",
+    "gold",
+    "silver",
+)
+
+
+def random_config_name() -> str:
+    """یک نام انگلیسی خوانا برای کانفیگ (دو کلمه + عدد دو رقمی)."""
+    first = secrets.choice(_RANDOM_WORDS)
+    second = secrets.choice([w for w in _RANDOM_WORDS if w != first])
+    return f"{first}{second}{secrets.randbelow(90) + 10}"
+
+
 def sanitize_config_name(raw: str) -> str | None:
     """نام کانفیگ: فقط حروف انگلیسی a-z، بدون عدد و فارسی و نماد."""
     import re
 
     text = (raw or "").strip().lower()
     if not text or not re.fullmatch(r"[a-z]{2,20}", text):
+        return None
+    # «trial» نام رزرو شده برای سرویس تست رایگان است (برای جلوگیری از اشتباه در شناسایی)
+    if text.startswith("trial"):
         return None
     return text
 
@@ -32,22 +80,53 @@ def bytes_to_gb(b: int | float) -> float:
     return round(b / (1024 ** 3), 2)
 
 
+def fmt_gb(value: int | float | None) -> str:
+    """نمایش حجم با ارقام فارسی و یک رقم اعشار در صورت نیاز."""
+    number = round(float(value or 0), 2)
+    text = f"{number:.2f}".rstrip("0").rstrip(".")
+    return to_fa_digits(text.replace(".", "٫"))
+
+
+def days_left(expire_ts: int | float | None) -> int | None:
+    """روزهای باقی‌ماندهٔ سرویس (گرد به بالا، حداقل صفر)."""
+    if not expire_ts:
+        return None
+    import math
+
+    remaining = float(expire_ts) - datetime.now().timestamp()
+    return max(0, int(math.ceil(remaining / 86400)))
+
+
+def traffic_bar(used: int, total: int, width: int = 10) -> str:
+    """نوار مصرف ساده برای نمایش در تلگرام."""
+    if total <= 0:
+        return "♾ نامحدود"
+    ratio = min(1.0, max(0.0, used / total))
+    filled = int(round(ratio * width))
+    return "".join("█" if i < filled else "░" for i in range(width))
+
+
 def ltr_mark(text: str) -> str:
     """نگه‌داشتن ترتیب چپ‌به‌راست در متن RTL تلگرام (مثلاً تاریخ سپس ساعت)."""
-    value = (text or "").strip()
+    value = str(text or "").strip()
     if not value or value == "—":
         return value or "—"
     return f"\u2066{value}\u2069"
 
 
 def to_shamsi(dt: datetime | int | float | None) -> str:
-    """تبدیل تاریخ میلادی یا timestamp به شمسی (تاریخ سپس ساعت، LTR)."""
+    """تبدیل تاریخ میلادی یا timestamp به شمسی (تاریخ سپس ساعت، LTR، ارقام فارسی)."""
     if dt is None:
         return "—"
     if isinstance(dt, (int, float)):
         dt = datetime.fromtimestamp(dt)
     jdt = jdatetime.datetime.fromgregorian(datetime=dt)
-    return ltr_mark(jdt.strftime("%Y/%m/%d %H:%M"))
+    return ltr_mark(to_fa_digits(jdt.strftime("%Y/%m/%d %H:%M")))
+
+
+def is_trial_username(username: str | None) -> bool:
+    """آیا این کانفیگ، یکی از سرویس‌های تست رایگان است؟ (۵۰۰ مگ یا هدیه ۵ گیگ)"""
+    return bool(re.search(r"_trial\d*$", str(username or "").strip(), re.IGNORECASE))
 
 
 def normalize_subscription_url(raw: str, base_url: str) -> str | None:
@@ -55,6 +134,7 @@ def normalize_subscription_url(raw: str, base_url: str) -> str | None:
 
     فقط مسیرهایی که `/sub/` دارند قبول می‌شوند. لینک مستقیم پروتکل ساخته نمی‌شود.
     """
+
     value = (raw or "").strip()
     if not value:
         return None
@@ -130,6 +210,8 @@ def build_activation_message(
     direct_link: str | None,
     invoice_number: str | None = None,
     volume_label: str | None = None,
+    location: str | None = None,
+    guide_url: str | None = None,
 ) -> str:
     """متن پیام موفقیت خرید؛ لینک vless آمادهٔ کپی در برنامه."""
     if direct_link:
@@ -147,18 +229,28 @@ def build_activation_message(
             f"<i>این کد را برای پیگیری خرید یا پشتیبانی نگه دارید.</i>\n"
         )
 
+    location_block = f"📍 لوکیشن: <b>{html.escape(location)}</b>\n" if location else ""
+    guide_block = ""
+    if guide_url:
+        guide_block = (
+            f"\n🧭 <b>راهنمای اتصال:</b>\n{html.escape(guide_url, quote=False)}\n"
+        )
+
     volume = volume_label or f"{data_limit_gb} GB"
     return (
         f"✅ <b>اشتراک شما فعال شد!</b>\n\n"
         f"📦 پلن: <b>{plan_name}</b>\n"
         f"📊 حجم: <b>{volume}</b>\n"
         f"📅 مدت: <b>{days} روز</b>\n"
+        f"{location_block}"
         f"👤 یوزرنیم پنل: <code>{marzban_username}</code>\n"
         + invoice_block
         + "\n"
         f"🔗 <b>لینک اتصال شما</b>\n"
         f"روی لینک بزنید تا کپی شود:\n"
-        f"{link_block}\n\n"
+        f"{link_block}\n"
+        + guide_block
+        + "\n"
         f"📱 <b>نحوه اتصال:</b>\n"
         f"۱. برنامه را نصب کنید "
         f"(اندروید: v2rayNG، آیفون: Streisand، ویندوز: v2rayN)\n"
@@ -181,8 +273,7 @@ def format_traffic(used: int, total: int) -> str:
 
 
 async def user_menu_keyboard(db, user_id: int):
-    """منوی اصلی؛ دکمه تست رایگان فقط اگر هنوز استفاده نشده باشد."""
+    """منوی اصلی؛ دکمه تست همیشه هست تا کاربر پیام دعوت را ببیند."""
     from utils.keyboard import main_menu_keyboard
 
-    used = await db.has_used_trial(user_id)
-    return main_menu_keyboard(user_id, show_trial=not used)
+    return main_menu_keyboard(user_id, show_trial=True)

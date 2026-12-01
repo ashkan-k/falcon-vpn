@@ -65,6 +65,9 @@ class Order(models.Model):
     referral_user_id = models.BigIntegerField(null=True, blank=True)
     config_name = models.CharField(max_length=64, null=True, blank=True)
     renew_username = models.CharField(max_length=128, null=True, blank=True)
+    quantity = models.IntegerField(default=1)
+    unit_price = models.IntegerField(null=True, blank=True)
+    kind = models.CharField(max_length=16, default="service")
     refunded = models.BooleanField(default=False)
 
     class Meta:
@@ -80,9 +83,16 @@ class Order(models.Model):
     @property
     def plan_display(self):
         plan = Plan.objects.filter(id=self.plan_name).first()
-        if plan:
-            return plan.name
-        return self.plan_name
+        if (self.kind or "") == "topup":
+            return "💳 افزایش موجودی کیف پول"
+        if (self.kind or "") == "trial":
+            base = plan.name if plan else "تست رایگان"
+            return f"🎁 {base}"
+        name = plan.name if plan else self.plan_name
+        quantity = int(self.quantity or 1)
+        if quantity > 1:
+            return f"{name} × {quantity}"
+        return name
 
     @property
     def has_receipt(self):
@@ -123,6 +133,9 @@ class Plan(models.Model):
     emoji = models.CharField(max_length=16, default="⚡", verbose_name="ایموجی")
     is_active = models.BooleanField(default=True, verbose_name="فعال")
     sort_order = models.IntegerField(default=0, verbose_name="ترتیب")
+    category = models.CharField(max_length=16, default="volume")
+    months = models.IntegerField(default=1)
+    bot_only = models.BooleanField(default=False)
 
     class Meta:
         managed = False
@@ -133,6 +146,23 @@ class Plan(models.Model):
 
     def __str__(self):
         return f"{self.emoji} {self.name}"
+
+    @property
+    def kind_label(self) -> str:
+        return {
+            "unlimited": "🔵 نامحدود",
+            "trial": "🎁 تست",
+        }.get(self.category or "volume", "🟠 حجمی")
+
+    @property
+    def limit_label(self) -> str:
+        """برچسب حجم با ارقام فارسی؛ پلن تست حجم واقعی‌اش را از شناسه می‌گیرد."""
+        digits = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+        if (self.category or "") == "trial":
+            return "۵۰۰ مگابایت" if "500" in (self.id or "") else "۵ گیگابایت"
+        if not self.data_limit_gb:
+            return "نامحدود"
+        return f"{self.data_limit_gb} گیگ".translate(digits)
 
     def to_marzban_dict(self) -> dict:
         return {

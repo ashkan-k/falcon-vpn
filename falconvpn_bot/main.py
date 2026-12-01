@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from telegram import Update
+from telegram import BotCommand, Update
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -93,6 +93,21 @@ def acquire_single_instance_lock() -> None:
     atexit.register(_release)
 
 
+BOT_COMMANDS = [
+    BotCommand("start", "شروع ربات و منوی اصلی"),
+    BotCommand("buy", "خرید سرویس (حجمی / نامحدود)"),
+    BotCommand("services", "سرویس های من"),
+    BotCommand("dashboard", "داشبورد و کیف پول"),
+    BotCommand("support", "پشتیبانی"),
+    BotCommand("help", "راهنمای استفاده"),
+]
+
+
+async def register_bot_commands(bot) -> None:
+    """منوی دستورات تلگرام (دکمه / و لیست پیشنهادها)."""
+    await bot.set_my_commands(BOT_COMMANDS)
+
+
 async def post_init(app: Application) -> None:
     """حذف webhook + دیتابیس + Marzban"""
     # فقط Polling — webhook را پاک کن تا Conflict نیاید
@@ -101,6 +116,13 @@ async def post_init(app: Application) -> None:
 
     me = await app.bot.get_me()
     logger.info("ربات متصل شد: @%s (id=%s)", me.username, me.id)
+
+    # منوی دستورات تلگرام — همیشه در دکمه / و لیست پیشنهادها دیده می‌شود
+    try:
+        await register_bot_commands(app.bot)
+        logger.info("منوی دستورات ربات ثبت شد (start/buy/services/dashboard/support/help)")
+    except Exception:
+        logger.warning("ثبت منوی دستورات ربات ناموفق بود", exc_info=True)
 
     db = Database(DB_PATH)
     await db.connect()
@@ -170,9 +192,14 @@ def main() -> None:
         reject_order,
         unban_user,
     )
+    from handlers.buy import buy_callback, show_buy_menu
     from handlers.channel import CB_CHECK_JOIN, check_joined_callback
-    from handlers.shop import handle_receipt
+    from handlers.dashboard import dashboard_callback, show_dashboard
+    from handlers.payments import payment_callback
+    from handlers.services import services_callback, show_services
     from handlers.start import start
+    from handlers.support import show_help, show_support
+    from handlers.trial import trial_callback
 
     logger.info("شروع ربات Falcon VPN...")
     logger.info("MARZBAN_URL=%s", MARZBAN_URL)
@@ -187,6 +214,11 @@ def main() -> None:
     app.add_error_handler(on_error)
 
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("buy", show_buy_menu))
+    app.add_handler(CommandHandler("services", show_services))
+    app.add_handler(CommandHandler("dashboard", show_dashboard))
+    app.add_handler(CommandHandler("support", show_support))
+    app.add_handler(CommandHandler("help", show_help))
     app.add_handler(CommandHandler("admin", admin_panel))
 
     app.add_handler(CallbackQueryHandler(check_joined_callback, pattern=f"^{CB_CHECK_JOIN}$"))
@@ -194,6 +226,12 @@ def main() -> None:
     app.add_handler(CallbackQueryHandler(reject_order, pattern=r"^reject:"))
     app.add_handler(CallbackQueryHandler(ban_user, pattern=r"^ban:"))
     app.add_handler(CallbackQueryHandler(unban_user, pattern=r"^unban:"))
+
+    app.add_handler(CallbackQueryHandler(services_callback, pattern=r"^svc:"))
+    app.add_handler(CallbackQueryHandler(buy_callback, pattern=r"^buy:"))
+    app.add_handler(CallbackQueryHandler(dashboard_callback, pattern=r"^dash:"))
+    app.add_handler(CallbackQueryHandler(payment_callback, pattern=r"^pay:"))
+    app.add_handler(CallbackQueryHandler(trial_callback, pattern=r"^trial:"))
 
     app.add_handler(MessageHandler(filters.PHOTO, handle_photo))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
@@ -219,7 +257,7 @@ async def handle_photo(update: Update, context) -> None:
 
 
 async def handle_text(update: Update, context) -> None:
-    """مسیریابی دکمه‌های پایین صفحه"""
+    """مسیریابی دکمه‌های پایین صفحه و ورودی‌های متنی."""
     from config import is_admin as check_admin
     from handlers.admin import (
         admin_broadcast,
@@ -230,21 +268,15 @@ async def handle_text(update: Update, context) -> None:
         handle_broadcast,
         handle_user_search,
     )
+    from handlers.buy import handle_config_name_text, handle_quantity_text
     from handlers.channel import require_channel
-    from handlers.dashboard import show_dashboard
-    from handlers.shop import (
-        cancel_order,
-        claim_trial,
-        handle_receipt,
-        handle_renew_pick,
-        pay_card,
-        pay_online,
-        select_plan,
-        show_plans,
-        start_renew,
-    )
+    from handlers.commerce import show_wallet
+    from handlers.dashboard import handle_topup_amount, show_dashboard
+    from handlers.services import show_services
+    from handlers.shop import handle_receipt
     from handlers.start import start
     from handlers.support import show_help, show_support
+    from handlers.trial import claim_trial
     from utils.helpers import user_menu_keyboard
     from utils.keyboard import (
         BTN_ADMIN,
@@ -254,27 +286,20 @@ async def handle_text(update: Update, context) -> None:
         BTN_ADMIN_USERS,
         BTN_BACK,
         BTN_BUY,
-        BTN_TRIAL,
         BTN_CANCEL,
         BTN_CANCEL_ORDER,
         BTN_DASHBOARD,
         BTN_HELP,
-        BTN_NO_REFERRAL,
-        BTN_PAY_CARD,
-        BTN_PAY_ONLINE,
-        BTN_PAY_WALLET,
-        BTN_RENEW,
+        BTN_SERVICES,
         BTN_SUPPORT,
-        BTN_TICKET,
+        BTN_TRIAL,
         BTN_WALLET,
         main_menu_keyboard,
-        plan_key_from_label,
     )
 
     text = (update.message.text or "").strip()
     user_id = update.effective_user.id
     db = context.bot_data["db"]
-    plans = await db.get_plans_dict(active_only=True)
 
     if check_admin(user_id):
         if context.user_data.get("broadcast"):
@@ -303,68 +328,43 @@ async def handle_text(update: Update, context) -> None:
     if not await require_channel(update, context):
         return
 
-    from handlers.commerce import (
-        ask_ticket,
-        cancel_ticket,
-        handle_config_name,
-        handle_referral_code,
-        handle_server,
-        pay_wallet,
-        save_ticket,
-        show_wallet,
-    )
-
     cancel_set = {BTN_CANCEL_ORDER, BTN_CANCEL, BTN_BACK}
 
-    if context.user_data.get("awaiting_ticket"):
-        if text in {BTN_CANCEL, BTN_CANCEL_ORDER, BTN_BACK}:
-            await cancel_ticket(update, context)
-            return
-        if text not in {
-            BTN_BUY, BTN_TRIAL, BTN_DASHBOARD, BTN_SUPPORT, BTN_TICKET, BTN_WALLET,
-            BTN_HELP, BTN_ADMIN, BTN_RENEW,
-        }:
-            await save_ticket(update, context)
-            return
-    if context.user_data.get("awaiting_renew_pick") and text not in cancel_set:
-        await handle_renew_pick(update, context)
+    if context.user_data.get("awaiting_quantity") and text not in cancel_set:
+        await handle_quantity_text(update, context)
         return
     if context.user_data.get("awaiting_config_name") and text not in cancel_set:
-        await handle_config_name(update, context)
+        await handle_config_name_text(update, context)
         return
-    if context.user_data.get("awaiting_server") and text not in cancel_set:
-        await handle_server(update, context)
-        return
-    if context.user_data.get("awaiting_referral") and text not in cancel_set:
-        await handle_referral_code(update, context)
+    if context.user_data.get("awaiting_topup_amount") and text not in cancel_set:
+        await handle_topup_amount(update, context)
         return
 
     if context.user_data.get("awaiting_receipt"):
         menu_buttons = {
-            BTN_BUY, BTN_TRIAL, BTN_DASHBOARD, BTN_SUPPORT, BTN_HELP, BTN_ADMIN, BTN_BACK,
-            BTN_CANCEL_ORDER, BTN_CANCEL, BTN_RENEW, BTN_WALLET, BTN_TICKET,
+            BTN_BUY, BTN_TRIAL, BTN_DASHBOARD, BTN_SUPPORT, BTN_HELP, BTN_ADMIN,
+            BTN_BACK, BTN_CANCEL_ORDER, BTN_CANCEL, BTN_WALLET, BTN_SERVICES,
         }
-        if text not in menu_buttons and plan_key_from_label(text, plans) is None:
+        if text not in menu_buttons:
             await handle_receipt(update, context)
             return
 
     if text == BTN_BUY:
-        await show_plans(update, context)
+        from handlers.buy import show_buy_menu
+
+        await show_buy_menu(update, context)
+        return
+    if text == BTN_SERVICES:
+        await show_services(update, context)
         return
     if text == BTN_TRIAL:
         await claim_trial(update, context)
-        return
-    if text == BTN_RENEW:
-        await start_renew(update, context)
         return
     if text == BTN_DASHBOARD:
         await show_dashboard(update, context)
         return
     if text == BTN_SUPPORT:
         await show_support(update, context)
-        return
-    if text == BTN_TICKET:
-        await ask_ticket(update, context)
         return
     if text == BTN_WALLET:
         await show_wallet(update, context)
@@ -374,34 +374,21 @@ async def handle_text(update: Update, context) -> None:
         return
     if text == BTN_BACK:
         context.user_data.pop("admin_mode", None)
-        from handlers.commerce import clear_checkout_state
+        from handlers.buy import clear_buy_state
 
-        clear_checkout_state(context)
+        clear_buy_state(context)
+        context.user_data.pop("awaiting_receipt", None)
         await start(update, context)
         return
-
-    if plan_key_from_label(text, plans):
-        await select_plan(update, context)
-        return
-    if text == BTN_PAY_WALLET:
-        await pay_wallet(update, context)
-        return
-    if text == BTN_PAY_ONLINE:
-        await pay_online(update, context)
-        return
-    if text == BTN_PAY_CARD:
-        await pay_card(update, context)
-        return
     if text == BTN_CANCEL_ORDER or text == BTN_CANCEL:
-        if context.user_data.get("awaiting_ticket"):
-            await cancel_ticket(update, context)
-            return
+        from handlers.shop import cancel_order
+
         await cancel_order(update, context)
         return
 
     await update.message.reply_text(
         "از دکمه‌های منوی پایین استفاده کنید یا /start بزنید.",
-        reply_markup=await user_menu_keyboard(context.bot_data["db"], user_id),
+        reply_markup=await user_menu_keyboard(db, user_id),
     )
 
 

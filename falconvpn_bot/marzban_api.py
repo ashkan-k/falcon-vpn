@@ -206,6 +206,25 @@ class MarzbanAPI:
         users.sort(key=lambda u: str(u.get("username") or ""), reverse=True)
         return users
 
+    async def set_user_status(self, username: str, status: str) -> Optional[dict]:
+        """فعال/غیرفعال کردن موقت کاربر (active / disabled)."""
+        try:
+            resp = await self._request(
+                "PUT", f"/api/user/{username}", json={"status": status}
+            )
+            if resp.status_code == 200:
+                return resp.json()
+            logger.error(
+                "تغییر وضعیت %s ناموفق: status=%s body=%s",
+                username,
+                resp.status_code,
+                resp.text,
+            )
+            return None
+        except Exception as exc:
+            logger.error("خطا در تغییر وضعیت کاربر Marzban: %s", exc)
+            return None
+
     async def delete_user(self, username: str) -> bool:
         """حذف کاربر از Marzban"""
         try:

@@ -46,6 +46,8 @@ ADMIN_EXCLUDE_FILES = {
     "qa_panel_playwright.py", "qa_prod_playwright.py", "check_prod_nginx.py",
     "check_refund_prod.py", "deploy_remote.py", ".env", "db.sqlite3",
     "qa_server_out.txt", "qa_server_err.txt", "README.md", "run.bat", ".gitignore",
+    "send_volume_test.py", "verify_prod_features.py", "verify_renew_help.py",
+    "qa_features_playwright.py", "qa_full_features_playwright.py", "qa_volume_alert_live.py",
 }
 BOT_EXCLUDE_DIRS = {".venv", "venv", "__pycache__", ".git", "data", "tests", ".pytest_cache"}
 BOT_EXCLUDE_FILES = {

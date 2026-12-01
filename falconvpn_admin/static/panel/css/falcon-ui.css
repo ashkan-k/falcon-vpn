@@ -1038,6 +1038,37 @@ a.tab-item, a.tab-item:hover { opacity: 1; text-decoration: none; }
   height: 40px;
 }
 
+/* گرید فیلتر صفحات پرگزینه (پلن‌ها) */
+.filter-grid {
+  display: grid;
+  grid-template-columns: 2fr repeat(4, minmax(130px, 1fr)) auto;
+  gap: 10px;
+  width: 100%;
+  align-items: center;
+}
+.filter-grid .filter-search {
+  min-width: 0;
+}
+.filter-grid .form-select {
+  height: 40px;
+  min-width: 0;
+}
+.filter-grid .filter-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+.filter-grid .filter-actions .btn {
+  height: 40px;
+}
+@media (max-width: 1180px) {
+  .filter-grid { grid-template-columns: repeat(2, minmax(140px, 1fr)); }
+  .filter-grid .filter-search { grid-column: 1 / -1; }
+  .filter-grid .filter-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+
 .search-input {
   flex: 1;
   min-width: 200px;

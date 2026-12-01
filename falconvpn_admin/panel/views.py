@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import json
+import logging
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta
@@ -47,6 +48,8 @@ from .plan_defaults import (
 )
 from .labels import resolve_order_pay_method
 from .referral import apply_referral_reward
+
+logger = logging.getLogger(__name__)
 
 
 def _attach_order_pay_methods(orders) -> None:
@@ -709,58 +712,38 @@ def order_mark_paid(request, order_id: int):
     if note:
         order.admin_note = note
 
+    if (getattr(order, "kind", "service") or "service") == "topup":
+        from .wordpress_sync import _fulfill_topup
+
+        _fulfill_topup(order)
+        order.status = "paid"
+        order.reviewed_at = timezone.now()
+        order.save()
+        Payment.objects.filter(order_id=order_id).update(status="paid")
+        log_action(request.user.get_username(), "approve", str(order_id), "topup")
+        messages.success(request, f"سفارش #{order_id} تایید و کیف پول کاربر شارژ شد.")
+        next_url = request.POST.get("next") or ""
+        if next_url.startswith("/"):
+            return redirect(next_url)
+        return redirect("panel:order_detail", order_id=order_id)
+
     plan = Plan.get_dict(order.plan_name)
     activate = request.POST.get("activate", "1") != "0"
     direct_link = None
     marzban_username = None
+    created: list[tuple[str, str]] = []
 
     if activate and plan:
-        bot_user = BotUser.objects.filter(user_id=order.user_id).first()
-        server = VpnServer.objects.filter(id=order.server_id).first() if order.server_id else None
-        mz = client_for(server)
-        if not mz.configured:
-            messages.error(request, "تنظیمات Marzban در .env پنل کامل نیست.")
+        from .wordpress_sync import _create_vpns
+
+        created, err = _create_vpns(order, plan)
+        if not created:
+            messages.error(request, err or "ساخت کانفیگ در Marzban ناموفق بود. سفارش تایید نشد.")
             return redirect("panel:order_detail", order_id=order_id)
+        marzban_username = created[-1][0]
+        direct_link = next((link for _, link in created if link), None)
 
-        from .plan_volume import format_plan_volume, plan_data_limit_bytes
-
-        renew_username = (getattr(order, "renew_username", None) or "").strip()
-        marzban_username = None
-        result = None
-        limit_bytes = plan_data_limit_bytes(plan)
-        if renew_username:
-            marzban_username = renew_username
-            result = mz.renew_user(
-                marzban_username,
-                plan["data_limit_gb"],
-                plan["days"],
-                data_limit_bytes=limit_bytes,
-            )
-            if not result:
-                messages.error(
-                    request,
-                    f"تمدید کانفیگ {renew_username} در Marzban ناموفق بود. سفارش تایید نشد.",
-                )
-                return redirect("panel:order_detail", order_id=order_id)
-        else:
-            # برای هر سفارش خرید جدید، یک یوزر تازه در Marzban ساخته می‌شود
-            for _ in range(5):
-                marzban_username = generate_marzban_username(order.user_id)
-                result = mz.create_user(
-                    marzban_username,
-                    plan["data_limit_gb"],
-                    plan["days"],
-                    data_limit_bytes=limit_bytes,
-                )
-                if result and mz.get_user(marzban_username):
-                    break
-            if not result:
-                messages.error(
-                    request,
-                    "ساخت کاربر جدید در Marzban ناموفق بود. سفارش تایید نشد.",
-                )
-                return redirect("panel:order_detail", order_id=order_id)
-
+        bot_user = BotUser.objects.filter(user_id=order.user_id).first()
         if bot_user:
             bot_user.marzban_username = marzban_username
             update_fields = ["marzban_username"]
@@ -770,10 +753,6 @@ def order_mark_paid(request, order_id: int):
                 bot_user.trial_used = True
                 update_fields.append("trial_used")
             bot_user.save(update_fields=update_fields)
-
-        direct_link = pick_direct_link(result)
-        if not direct_link:
-            direct_link = pick_direct_link({"links": mz.get_links(marzban_username)})
 
     order.status = "paid"
     order.reviewed_at = timezone.now()
@@ -790,45 +769,15 @@ def order_mark_paid(request, order_id: int):
     order.save()
     Payment.objects.filter(order_id=order_id).update(status="paid")
 
-    reward = apply_referral_reward(order.id)
-    if reward:
-        _telegram_send(
-            int(reward["referrer_id"]),
-            f"🎁 <b>پاداش دعوت واریز شد</b>\n\n"
-            f"یک نفر با کد دعوت شما خرید کرد.\n"
-            f"سهم شما: <b>{reward['percent']}٪</b> = "
-            f"<b>{reward['amount']:,} تومان</b>\n"
-            f"این مبلغ به کیف پولتان اضافه شد و فقط برای خرید VPN "
-            f"داخل ربات قابل استفاده است (قابل برداشت نیست).",
-        )
-
     invoice = issue_invoice(order.id)
     log_action(request.user.get_username(), "approve", str(order.id), marzban_username or "")
-    if plan and direct_link:
-        from .plan_volume import format_plan_volume
+    if plan and created:
+        from .wordpress_sync import _notify_user
 
-        _telegram_send_config(
-            order.user_id,
-            link_message(
-                plan["name"],
-                plan["data_limit_gb"],
-                plan["days"],
-                marzban_username or "",
-                direct_link,
-                invoice.number,
-                volume_label=format_plan_volume(plan),
-            ),
-            direct_link,
-        )
-    elif plan and activate:
-        _telegram_send(
-            order.user_id,
-            f"✅ <b>اشتراک شما فعال شد!</b>\n\n"
-            f"📦 پلن: <b>{html.escape(plan['name'])}</b>\n"
-            f"👤 یوزرنیم پنل: <code>{html.escape(marzban_username or '')}</code>\n\n"
-            f"⚠️ لینک اتصال از سرور دریافت نشد.\n"
-            f"لطفاً با پشتیبانی تماس بگیرید تا لینک اختصاصی برایتان ارسال شود.",
-        )
+        try:
+            _notify_user(order, plan, created, invoice.number)
+        except Exception:
+            logger.exception("اطلاع‌رسانی سفارش %s ناموفق بود", order.id)
     else:
         _telegram_send(
             order.user_id,
@@ -1140,6 +1089,9 @@ def broadcast(request):
 
 
 def _parse_plan_form(post) -> dict:
+    category = (post.get("category") or "volume").strip()
+    if category not in {"volume", "unlimited", "trial"}:
+        category = "volume"
     return {
         "plan_id": (post.get("plan_id") or "").strip().lower(),
         "name": (post.get("name") or "").strip(),
@@ -1149,6 +1101,9 @@ def _parse_plan_form(post) -> dict:
         "emoji": (post.get("emoji") or "⚡").strip() or "⚡",
         "sort_order": int(post.get("sort_order") or 0),
         "is_active": post.get("is_active") == "1",
+        "category": category,
+        "months": max(1, min(12, int(post.get("months") or 1))),
+        "bot_only": post.get("bot_only") == "1",
     }
 
 
@@ -1186,14 +1141,54 @@ def bot_settings(request):
 @manager_required
 def plans_list(request):
     seed_default_plans()
-    plans = list(Plan.objects.all())
+    plans = list(Plan.objects.all().order_by("sort_order", "id"))
     active = sum(1 for plan in plans if plan.is_active)
+
+    cat = (request.GET.get("cat") or "").strip()
+    state = (request.GET.get("state") or "").strip()
+    src = (request.GET.get("src") or "").strip()
+    q = (request.GET.get("q") or "").strip()
+    months_raw = (request.GET.get("months") or "").strip()
+
+    shown = plans
+    if cat in {"volume", "unlimited", "trial"}:
+        shown = [p for p in shown if (p.category or "volume") == cat]
+    if state == "active":
+        shown = [p for p in shown if p.is_active]
+    elif state == "inactive":
+        shown = [p for p in shown if not p.is_active]
+    if src == "bot":
+        shown = [p for p in shown if p.bot_only]
+    elif src == "shop":
+        shown = [p for p in shown if not p.bot_only]
+    if months_raw.isdigit():
+        shown = [p for p in shown if int(p.months or 1) == int(months_raw)]
+    if q:
+        needle = q.lower()
+        shown = [
+            p
+            for p in shown
+            if needle in (p.name or "").lower() or needle in (p.id or "").lower()
+        ]
+
     ctx = _base_ctx("plans")
-    ctx["plans"] = plans
+    ctx["plans"] = shown
     ctx["list_stats"] = {
         "total": len(plans),
         "active": active,
         "inactive": len(plans) - active,
+        "shown": len(shown),
+        "volume": sum(1 for p in plans if (p.category or "volume") == "volume"),
+        "unlimited": sum(1 for p in plans if p.category == "unlimited"),
+        "trial": sum(1 for p in plans if p.category == "trial"),
+        "bot": sum(1 for p in plans if p.bot_only),
+    }
+    ctx["filters"] = {
+        "cat": cat,
+        "state": state,
+        "src": src,
+        "q": q,
+        "months": months_raw,
     }
     return render(request, "panel/plans.html", ctx)
 
@@ -1289,6 +1284,26 @@ def bot_settings_save(request):
     return redirect(f"{reverse('panel:bot_settings')}?tab={section}")
 
 
+def _validate_plan_data(data: dict, *, is_edit: bool) -> list[str]:
+    errors: list[str] = []
+    if not is_edit:
+        if not data["plan_id"] or not data["plan_id"].replace("_", "").isalnum():
+            errors.append("شناسه پلن فقط حروف انگلیسی کوچک، عدد و _ باشد (مثلاً plan_10g).")
+        elif Plan.objects.filter(id=data["plan_id"]).exists():
+            errors.append("این شناسه قبلاً ثبت شده است.")
+    if not data["name"]:
+        errors.append("نام پلن الزامی است.")
+    if data["category"] == "volume" and data["data_limit_gb"] <= 0:
+        errors.append("برای پلن حجمی، حجم باید بزرگ‌تر از صفر باشد.")
+    if data["category"] != "volume" and data["data_limit_gb"] < 0:
+        errors.append("حجم نمی‌تواند منفی باشد.")
+    if data["days"] <= 0:
+        errors.append("مدت باید بزرگ‌تر از صفر باشد.")
+    if data["price"] < 0:
+        errors.append("قیمت نمی‌تواند منفی باشد.")
+    return errors
+
+
 @manager_required
 def plan_create(request):
     seed_default_plans()
@@ -1302,25 +1317,16 @@ def plan_create(request):
         "emoji": "⚡",
         "sort_order": Plan.objects.count() + 1,
         "is_active": True,
+        "category": "volume",
+        "months": 1,
+        "bot_only": True,
     }
     ctx["is_edit"] = False
 
     if request.method == "POST":
         data = _parse_plan_form(request.POST)
         ctx["form"] = data
-        errors = []
-        if not data["plan_id"] or not data["plan_id"].replace("_", "").isalnum():
-            errors.append("شناسه پلن فقط حروف انگلیسی کوچک، عدد و _ باشد (مثلاً plan_10g).")
-        if Plan.objects.filter(id=data["plan_id"]).exists():
-            errors.append("این شناسه قبلاً ثبت شده است.")
-        if not data["name"]:
-            errors.append("نام پلن الزامی است.")
-        if data["data_limit_gb"] <= 0:
-            errors.append("حجم باید بزرگ‌تر از صفر باشد.")
-        if data["days"] <= 0:
-            errors.append("مدت باید بزرگ‌تر از صفر باشد.")
-        if data["price"] <= 0:
-            errors.append("قیمت باید بزرگ‌تر از صفر باشد.")
+        errors = _validate_plan_data(data, is_edit=False)
 
         if errors:
             for err in errors:
@@ -1336,6 +1342,9 @@ def plan_create(request):
             emoji=data["emoji"],
             sort_order=data["sort_order"],
             is_active=data["is_active"],
+            category=data["category"],
+            months=data["months"],
+            bot_only=data["bot_only"],
         )
         messages.success(request, f"پلن «{data['name']}» اضافه شد.")
         from .wordpress_sync import push_plans_after_change
@@ -1361,20 +1370,15 @@ def plan_edit(request, plan_id: str):
         "emoji": plan.emoji,
         "sort_order": plan.sort_order,
         "is_active": plan.is_active,
+        "category": plan.category or "volume",
+        "months": plan.months or 1,
+        "bot_only": plan.bot_only,
     }
 
     if request.method == "POST":
         data = _parse_plan_form(request.POST)
         ctx["form"] = {**data, "plan_id": plan.id}
-        errors = []
-        if not data["name"]:
-            errors.append("نام پلن الزامی است.")
-        if data["data_limit_gb"] <= 0:
-            errors.append("حجم باید بزرگ‌تر از صفر باشد.")
-        if data["days"] <= 0:
-            errors.append("مدت باید بزرگ‌تر از صفر باشد.")
-        if data["price"] <= 0:
-            errors.append("قیمت باید بزرگ‌تر از صفر باشد.")
+        errors = _validate_plan_data(data, is_edit=True)
 
         if errors:
             for err in errors:
@@ -1388,6 +1392,9 @@ def plan_edit(request, plan_id: str):
         plan.emoji = data["emoji"]
         plan.sort_order = data["sort_order"]
         plan.is_active = data["is_active"]
+        plan.category = data["category"]
+        plan.months = data["months"]
+        plan.bot_only = data["bot_only"]
         plan.save()
         messages.success(request, "پلن به‌روزرسانی شد.")
         from .wordpress_sync import push_plans_after_change

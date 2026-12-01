@@ -60,6 +60,16 @@ CARD_HOLDER: str = os.getenv("CARD_HOLDER", "")
 SUPPORT_USERNAME: str = os.getenv("SUPPORT_USERNAME", "@FalconVPN_Support")
 SUPPORT_EMAIL: str = os.getenv("SUPPORT_EMAIL", "support@falconvpn.com")
 
+# --- صفحه راهنمای اتصال (روی پنل Django) ---
+# آدرس عمومی همان پنل است؛ مسیر /s/<token>/ صفحه راهنما را نشان می‌دهد.
+PUBLIC_GUIDE_BASE: str = (
+    os.getenv("PUBLIC_GUIDE_BASE") or os.getenv("PUBLIC_BASE_URL") or "http://127.0.0.1:8010"
+).strip().rstrip("/")
+
+# کلید امضای لینک راهنما — باید با GUIDE_SECRET پنل یکی باشد
+GUIDE_SECRET: str = os.getenv("GUIDE_SECRET", "falcon-guide-dev-secret")
+
+
 # --- دیتابیس SQLite (مشترک با پنل ادمین) ---
 DB_PATH: Path = Path(
     os.getenv(

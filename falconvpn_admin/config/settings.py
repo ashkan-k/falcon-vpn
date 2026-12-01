@@ -122,6 +122,9 @@ MEDIA_ROOT = Path(
 # توکن ربات برای ارسال همگانی از پنل
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 
+# کلید امضای لینک صفحه راهنمای اتصال (باید با GUIDE_SECRET ربات یکی باشد)
+GUIDE_SECRET = os.getenv("GUIDE_SECRET", "falcon-guide-dev-secret")
+
 # Marzban (فعال‌سازی از پنل)
 MARZBAN_URL = os.getenv("MARZBAN_URL", "")
 MARZBAN_USERNAME = os.getenv("MARZBAN_USERNAME", "")

@@ -1,25 +1,25 @@
-"""هندلر خرید اشتراک و فرآیند پرداخت"""
+"""پرداخت، رسید و فعال‌سازی سرویس."""
 from __future__ import annotations
 
+import html as html_mod
 import logging
 import secrets
 from io import BytesIO
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, InputFile, Update
+from telegram import InputFile, Update
 from telegram.ext import ContextTypes
 
-from config import format_price, format_price_fa
+from config import format_price_fa, to_fa_digits
+from utils.catalog import plan_title, plan_volume_label
+from utils.guide_link import guide_url
 from utils.helpers import build_activation_message, extract_direct_link, user_menu_keyboard
 from utils.keyboard import (
     BTN_CANCEL_ORDER,
-    BTN_PAY_CARD,
-    BTN_PAY_ONLINE,
+    admin_order_keyboard,
     awaiting_receipt_keyboard,
-    payment_keyboard,
-    plan_key_from_label,
-    plans_keyboard,
 )
 from utils.plans_meta import (
+    TRIAL_5G_PLAN_ID,
     TRIAL_PLAN_ID,
     format_plan_volume,
     is_trial_plan,
@@ -30,68 +30,11 @@ from utils.qrcode_png import make_config_qr_png
 logger = logging.getLogger(__name__)
 
 
-async def _active_plans(context: ContextTypes.DEFAULT_TYPE) -> dict:
-    plans = await context.bot_data["db"].get_plans_dict(active_only=True)
-    # پلن آزمایشی فقط از دکمه اختصاصی منو فعال می‌شود، نه از لیست خرید/تمدید
-    return {k: v for k, v in plans.items() if not is_trial_plan(v, k)}
-
-
-async def _menu_keyboard(context: ContextTypes.DEFAULT_TYPE, user_id: int):
-    return await user_menu_keyboard(context.bot_data["db"], user_id)
-
-
-async def claim_trial(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """فعال‌سازی یک‌بارهٔ پلن تست رایگان ۵۰۰ مگابایت."""
-    user = update.effective_user
-    db = context.bot_data["db"]
-    if await db.has_used_trial(user.id):
-        await update.message.reply_text(
-            "🎁 شما قبلاً تست رایگان را دریافت کرده‌اید.\n"
-            "برای ادامه از «🛒 خرید اشتراک» پلن مورد نظرتان را انتخاب کنید.",
-            reply_markup=await _menu_keyboard(context, user.id),
-        )
-        return
-
-    settings = await _bot_settings(context)
-    if _is_on(settings, "maintenance_mode", False):
-        await update.message.reply_text(
-            settings.get("maintenance_message") or "🛠 ربات موقتاً در دسترس نیست.",
-            reply_markup=await _menu_keyboard(context, user.id),
-            parse_mode="HTML",
-        )
-        return
-
-    plan = await db.get_plan(TRIAL_PLAN_ID)
-    if not plan or not plan.get("is_active"):
-        await update.message.reply_text(
-            "⚠️ تست رایگان فعلاً در دسترس نیست. لطفاً بعداً دوباره تلاش کنید.",
-            reply_markup=await _menu_keyboard(context, user.id),
-        )
-        return
-
-    order_id = await db.create_order(
-        user_id=user.id,
-        plan_name=TRIAL_PLAN_ID,
-        amount=0,
-        payment_method="trial",
-        config_name="trial",
-    )
-    ok = await activate_subscription(context, user.id, order_id)
-    if ok:
-        await db.mark_trial_used(user.id)
-        await update.message.reply_text(
-            "✨ <b>تست رایگان ۵۰۰ مگابایت فعال شد!</b>\n"
-            "کیفیت را بسنجید؛ در صورت رضایت از «🛒 خرید اشتراک» پلن مناسب را انتخاب کنید.\n"
-            "<i>این هدیه فقط یک‌بار برای هر کاربر است.</i>",
-            reply_markup=await _menu_keyboard(context, user.id),
-            parse_mode="HTML",
-        )
-    else:
-        await update.message.reply_text(
-            "❌ فعال‌سازی تست رایگان ناموفق بود. لطفاً چند دقیقه دیگر دوباره تلاش کنید "
-            "یا با پشتیبانی تماس بگیرید.",
-            reply_markup=await _menu_keyboard(context, user.id),
-        )
+def _replier(update: Update):
+    """پاسخ به پیام متنی یا callback (دکمه شیشه‌ای)."""
+    if update.callback_query:
+        return update.callback_query.message.reply_text
+    return update.message.reply_text
 
 
 async def _bot_settings(context: ContextTypes.DEFAULT_TYPE) -> dict[str, str]:
@@ -113,280 +56,50 @@ def _is_on(settings: dict, key: str, default: bool = True) -> bool:
     return str(val).strip().lower() in {"1", "true", "yes", "on"}
 
 
-def _pay_kb(settings: dict):
-    return payment_keyboard(
-        online_enabled=_is_on(settings, "online_payment_enabled", True),
-        card_enabled=_is_on(settings, "card_payment_enabled", True),
-    )
-
-
-async def show_plans(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """نمایش لیست پلن‌ها (خرید جدید)."""
-    context.user_data.pop("renew_username", None)
-    context.user_data.pop("awaiting_renew_pick", None)
-    context.user_data.pop("awaiting_renew_plan", None)
-    context.user_data.pop("renew_choices", None)
-    context.user_data["checkout_mode"] = "buy"
-    await _show_plan_picker(update, context, mode="buy")
-
-
-async def _show_plan_picker(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-    *,
-    mode: str = "buy",
-    renew_username: str | None = None,
-) -> None:
-    # اگر وسط ارسال رسید بوده و برگشته، دیگر رسید را به سفارش قبلی وصل نکن
-    context.user_data.pop("awaiting_receipt", None)
-    context.user_data.pop("awaiting_receipt_order_id", None)
-    settings = await _bot_settings(context)
-    if _is_on(settings, "maintenance_mode", False):
-        await update.message.reply_text(
-            settings.get("maintenance_message")
-            or "🛠 ربات موقتاً در دسترس نیست.",
-            reply_markup=await _menu_keyboard(context, update.effective_user.id),
-            parse_mode="HTML",
+async def _location_for_order(context: ContextTypes.DEFAULT_TYPE, order: dict) -> str:
+    server_id = order.get("server_id")
+    if not server_id:
+        return ""
+    try:
+        row = await context.bot_data["db"]._fetchone(
+            "SELECT name, location FROM panel_vpnserver WHERE id = ?", (server_id,)
         )
-        return
-
-    if not _is_on(settings, "shop_enabled", True):
-        await update.message.reply_text(
-            "🔒 خرید اشتراک فعلاً غیرفعال است.\nلطفاً بعداً تلاش کنید یا با پشتیبانی تماس بگیرید.",
-            reply_markup=await _menu_keyboard(context, update.effective_user.id),
-        )
-        return
-
-    plans = await _active_plans(context)
-    if not plans:
-        await update.message.reply_text(
-            "⚠️ در حال حاضر پلن فعالی موجود نیست. لطفاً بعداً تلاش کنید.",
-            reply_markup=await _menu_keyboard(context, update.effective_user.id),
-        )
-        return
-
-    is_renew = mode == "renew"
-    if is_renew:
-        context.user_data["checkout_mode"] = "renew"
-        context.user_data["awaiting_renew_plan"] = True
-        if renew_username:
-            context.user_data["renew_username"] = renew_username
-        username = (context.user_data.get("renew_username") or renew_username or "").strip()
-        lines = [
-            "🔄 <b>تمدید همان کانفیگ</b>",
-            "",
-            "این مرحله <b>خرید کانفیگ جدید نیست</b>.",
-            "پس از پرداخت، همین کانفیگ تمدید می‌شود "
-            "(مصرف ریست می‌شود و حجم/مدت پلن انتخابی اعمال می‌گردد).",
-            "",
-            f"👤 کانفیگ انتخاب‌شده:\n<code>{username}</code>",
-            "",
-            "<b>پلن تمدید را انتخاب کنید:</b>",
-            "",
-        ]
-        for plan in plans.values():
-            lines.append(
-                f"{plan['emoji']} <b>{plan['name']}</b> — "
-                f"{format_price_fa(plan['price'])} تومان"
-            )
-            lines.append("")  # فاصله ملایم بین آیتم‌ها
-        lines.append("👇 از دکمه‌های پایین، پلن تمدید را بزنید.")
-    else:
-        context.user_data["awaiting_renew_plan"] = False
-        lines = [
-            "🛒 <b>خرید اشتراک جدید</b>",
-            "",
-            "✨ تمام پلن‌ها با <b>کاربر نامحدود</b> ارائه می‌شوند؛ "
-            "یعنی می‌توانید روی چند دستگاه همزمان وصل شوید.",
-            "",
-            "<b>پلن موردنظر را انتخاب کنید:</b>",
-            "",
-        ]
-        for plan in plans.values():
-            lines.append(
-                f"{plan['emoji']} <b>{plan['name']}</b> — "
-                f"{format_price_fa(plan['price'])} تومان"
-            )
-            lines.append("")  # فاصله ملایم بین آیتم‌ها
-        lines.append("👇 یکی از پلن‌ها را از منوی کیبورد انتخاب کنید.")
-
-    await update.message.reply_text(
-        "\n".join(lines),
-        reply_markup=plans_keyboard(plans),
-        parse_mode="HTML",
-    )
-
-
-async def start_renew(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """شروع تمدید: انتخاب کانفیگ (در صورت چندتایی) سپس پلن."""
-    from telegram import ReplyKeyboardMarkup
-
-    from handlers.commerce import clear_checkout_state
-    from utils.keyboard import BTN_BACK, BTN_BUY
-
-    clear_checkout_state(context)
-    user_id = update.effective_user.id
-    marzban = context.bot_data["marzban"]
-    configs = await marzban.users_for_telegram(user_id)
-    if not configs:
-        bot_user = await context.bot_data["db"].get_user(user_id)
-        stored = (bot_user or {}).get("marzban_username")
-        if stored:
-            one = await marzban.get_user(stored)
-            if one:
-                configs = [one]
-
-    if not configs:
-        await update.message.reply_text(
-            "🔄 <b>تمدید اشتراک</b>\n\n"
-            "کانفیگ فعالی برای تمدید پیدا نشد.\n"
-            "ابتدا از «خرید اشتراک» یک کانفیگ تهیه کنید.",
-            parse_mode="HTML",
-            reply_markup=ReplyKeyboardMarkup([[BTN_BUY], [BTN_BACK]], resize_keyboard=True),
-        )
-        return
-
-    if len(configs) == 1:
-        username = str(configs[0].get("username") or "").strip()
-        context.user_data["renew_username"] = username
-        context.user_data["checkout_mode"] = "renew"
-        await _show_plan_picker(
-            update, context, mode="renew", renew_username=username
-        )
-        return
-
-    choices = {}
-    rows = []
-    for cfg in configs:
-        username = str(cfg.get("username") or "").strip()
-        if not username:
-            continue
-        label = f"👤 {username}"
-        choices[label] = username
-        rows.append([label])
-    if not choices:
-        await update.message.reply_text(
-            "کانفیگ معتبری برای تمدید پیدا نشد.",
-            reply_markup=await _menu_keyboard(context, user_id),
-        )
-        return
-    rows.append([BTN_BACK])
-    context.user_data["awaiting_renew_pick"] = True
-    context.user_data["renew_choices"] = choices
-    context.user_data["checkout_mode"] = "renew"
-    await update.message.reply_text(
-        "🔄 <b>تمدید اشتراک</b>\n\n"
-        "چند کانفیگ دارید.\n"
-        "ابتدا کانفیگی که می‌خواهید <b>همان را تمدید کنید</b> انتخاب کنید "
-        "(کانفیگ جدید ساخته نمی‌شود):",
-        parse_mode="HTML",
-        reply_markup=ReplyKeyboardMarkup(rows, resize_keyboard=True),
-    )
-
-
-async def handle_renew_pick(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    label = (update.message.text or "").strip()
-    username = (context.user_data.get("renew_choices") or {}).get(label)
-    if not username:
-        await update.message.reply_text("این کانفیگ در لیست نیست.")
-        return
-    context.user_data["awaiting_renew_pick"] = False
-    context.user_data["renew_username"] = username
-    context.user_data["checkout_mode"] = "renew"
-    await _show_plan_picker(
-        update, context, mode="renew", renew_username=username
-    )
-
-
-async def select_plan(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """انتخاب پلن و نمایش فاکتور"""
-    settings = await _bot_settings(context)
-    renew_username = (context.user_data.get("renew_username") or "").strip()
-    is_renew = bool(
-        renew_username
-        or context.user_data.get("checkout_mode") == "renew"
-        or context.user_data.get("awaiting_renew_plan")
-    )
-
-    if not _is_on(settings, "shop_enabled", True) or _is_on(settings, "maintenance_mode", False):
-        if is_renew and renew_username:
-            await _show_plan_picker(
-                update, context, mode="renew", renew_username=renew_username
-            )
-        else:
-            await show_plans(update, context)
-        return
-
-    plans = await _active_plans(context)
-    plan_key = plan_key_from_label(update.message.text.strip(), plans)
-    if not plan_key or plan_key not in plans:
-        await update.message.reply_text(
-            "❌ پلن نامعتبر است.",
-            reply_markup=plans_keyboard(plans),
-        )
-        return
-
-    user_id = update.effective_user.id
-    online_on = _is_on(settings, "online_payment_enabled", True)
-    card_on = _is_on(settings, "card_payment_enabled", True)
-    if not online_on and not card_on:
-        await update.message.reply_text(
-            "⚠️ در حال حاضر هیچ روش پرداختی فعال نیست.\nلطفاً با پشتیبانی تماس بگیرید.",
-            reply_markup=await _menu_keyboard(context, user_id),
-        )
-        return
-
-    if is_renew:
-        from handlers.commerce import ask_referral_code, clear_checkout_state
-
-        if not renew_username:
-            await update.message.reply_text(
-                "کانفیگ تمدیدی مشخص نیست. دوباره «تمدید اشتراک» را بزنید.",
-                reply_markup=await _menu_keyboard(context, user_id),
-            )
-            return
-        # تمدید: بدون نام کانفیگ جدید؛ همان یوزرنیم حفظ می‌شود
-        clear_checkout_state(context, keep_plan=False)
-        context.user_data["plan_key"] = plan_key
-        context.user_data["renew_username"] = renew_username
-        context.user_data["checkout_mode"] = "renew"
-        context.user_data["awaiting_renew_plan"] = False
-        context.user_data["checkout_server"] = None
-        await ask_referral_code(update, context)
-        return
-
-    from handlers.commerce import ask_config_name
-
-    await ask_config_name(update, context, plan_key)
+    except Exception:
+        return ""
+    if not row:
+        return ""
+    return str(row.get("location") or row.get("name") or "")
 
 
 async def pay_online(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """پرداخت آنلاین از فروشگاه وردپرس؛ مرورگر با رفرر خود سایت به فینوپال می‌رود."""
+    """پرداخت آنلاین از فروشگاه وردپرس."""
     settings = await _bot_settings(context)
     if not _is_on(settings, "online_payment_enabled", True):
-        await update.message.reply_text(
-            "🔒 پرداخت آنلاین فعلاً غیرفعال است.",
-            reply_markup=_pay_kb(settings),
-        )
+        await _replier(update)("🔒 پرداخت آنلاین فعلاً غیرفعال است.")
         return
 
+    reply = _replier(update)
     order_id = context.user_data.get("order_id")
     if not order_id:
-        await update.message.reply_text(
-            "سفارش فعالی نیست. اول پلن رو انتخاب کنید.",
-            reply_markup=await _menu_keyboard(context, update.effective_user.id),
+        await reply(
+            "سفارش فعالی نیست. اول سرویس را انتخاب کنید.",
+            reply_markup=await user_menu_keyboard(
+                context.bot_data["db"], update.effective_user.id
+            ),
         )
         return
 
     db = context.bot_data["db"]
     order = await db.get_order(order_id)
     if not order:
-        await update.message.reply_text("❌ سفارش یافت نشد.")
+        await reply("❌ سفارش یافت نشد.")
         return
     if order.get("status") == "paid":
-        await update.message.reply_text(
+        await reply(
             "این سفارش قبلاً پرداخت و فعال شده است.",
-            reply_markup=await _menu_keyboard(context, update.effective_user.id),
+            reply_markup=await user_menu_keyboard(
+                context.bot_data["db"], update.effective_user.id
+            ),
         )
         return
 
@@ -399,25 +112,17 @@ async def pay_online(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         host = (parsed.hostname or "").lower()
     except Exception:
         host = ""
-    private_hosts = {
-        "",
-        "localhost",
-        "127.0.0.1",
-        "0.0.0.0",
-        "::1",
-    }
+    private_hosts = {"", "localhost", "127.0.0.1", "0.0.0.0", "::1"}
     if (
-        not site.startswith("http://")
-        and not site.startswith("https://")
+        not site.startswith("http://") and not site.startswith("https://")
     ) or host in private_hosts or host.startswith("192.168.") or host.startswith("10."):
-        await update.message.reply_text(
+        await reply(
             "⚠️ آدرس فروشگاه در پنل درست نیست.\n\n"
             "باید دامنه عمومی وردپرس باشد (مثلاً https://shop.example.com)، "
             "نه localhost.\n"
             "تلگرام لینک لوکال را باز نمی‌کند.\n\n"
             "از کارت به کارت استفاده کنید یا آدرس عمومی را در "
-            "تنظیمات پرداخت پنل ذخیره کنید.",
-            reply_markup=_pay_kb(settings),
+            "تنظیمات پرداخت پنل ذخیره کنید."
         )
         return
 
@@ -428,18 +133,27 @@ async def pay_online(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
     pay_url = f"{site}/falcon-pay/{token}/"
     plan = await db.get_plan(order["plan_name"]) or {}
+    is_topup = (order.get("kind") or "service") == "topup"
+    if is_topup:
+        title_line = "➕ <b>افزایش موجودی کیف پول</b>"
+        item_line = "💰 مبلغ شارژ"
+    else:
+        title_line = "💳 <b>پرداخت آنلاین</b>"
+        item_line = f"📦 پلن: <b>{plan.get('name', order['plan_name'])}</b>"
     text = (
-        f"💳 <b>پرداخت آنلاین</b>\n\n"
-        f"📦 پلن: <b>{plan.get('name', order['plan_name'])}</b>\n"
-        f"💰 مبلغ: <b>{format_price(order['amount'])} تومان</b>\n"
+        f"{title_line}\n\n"
+        f"{item_line}\n"
+        f"💰 مبلغ: <b>{format_price_fa(order['amount'])} تومان</b>\n"
         f"🆔 سفارش: <code>{order_id}</code>\n\n"
         f"روی دکمه زیر بزنید. چند ثانیه در سایت فروشگاه می‌مانید "
         f"و بعد به درگاه فینوپال منتقل می‌شوید.\n"
-        f"بعد از پرداخت به همان سایت برمی‌گردید و کانفیگ اینجا ارسال می‌شود.\n\n"
-        f"اگر پنجره را بستید، دوباره «پرداخت آنلاین» را بزنید."
+        f"بعد از پرداخت به همان سایت برمی‌گردید و نتیجه اینجا ارسال می‌شود.\n\n"
+        f"اگر پنجره را بستید، دوباره «درگاه پرداخت» را بزنید."
     )
+    from telegram import InlineKeyboardMarkup, InlineKeyboardButton
+
     try:
-        await update.message.reply_text(
+        await reply(
             text,
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(
@@ -448,123 +162,188 @@ async def pay_online(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         )
     except Exception as exc:
         logger.warning("دکمه پرداخت رد شد (%s)؛ لینک متنی ارسال می‌شود", exc)
-        await update.message.reply_text(
+        await reply(
             text + f'\n\n🔗 <a href="{pay_url}">پرداخت در سایت</a>',
             parse_mode="HTML",
-            reply_markup=await _menu_keyboard(context, update.effective_user.id),
+            reply_markup=await user_menu_keyboard(db, update.effective_user.id),
         )
         return
-    await update.message.reply_text(
+    await reply(
         "منوی اصلی:",
-        reply_markup=await _menu_keyboard(context, update.effective_user.id),
+        reply_markup=await user_menu_keyboard(db, update.effective_user.id),
     )
 
 
 async def pay_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """پرداخت کارت به کارت"""
+    """پرداخت کارت به کارت."""
     settings = await _bot_settings(context)
+    reply = _replier(update)
     if not _is_on(settings, "card_payment_enabled", True):
-        await update.message.reply_text(
-            "🔒 پرداخت کارت به کارت فعلاً غیرفعال است.",
-            reply_markup=_pay_kb(settings),
-        )
+        await reply("🔒 پرداخت کارت به کارت فعلاً غیرفعال است.")
         return
 
     order_id = context.user_data.get("order_id")
     if not order_id:
-        await update.message.reply_text(
-            "سفارش فعالی نیست. اول پلن رو انتخاب کنید.",
-            reply_markup=await _menu_keyboard(context, update.effective_user.id),
+        await reply(
+            "سفارش فعالی نیست. اول سرویس را انتخاب کنید.",
+            reply_markup=await user_menu_keyboard(
+                context.bot_data["db"], update.effective_user.id
+            ),
         )
         return
 
     db = context.bot_data["db"]
     order = await db.get_order(order_id)
     if not order:
-        await update.message.reply_text("❌ سفارش یافت نشد.")
+        await reply("❌ سفارش یافت نشد.")
         return
 
     card = await db.pick_random_payment_card()
     if not card:
-        await update.message.reply_text(
+        await reply(
             "⚠️ هیچ کارت فعالی در پنل ثبت نشده است.\nلطفاً با پشتیبانی تماس بگیرید.",
-            reply_markup=await _menu_keyboard(context, update.effective_user.id),
+            reply_markup=await user_menu_keyboard(db, update.effective_user.id),
         )
         return
 
     if order.get("status") in {"paid", "cancelled", "failed"}:
-        await update.message.reply_text(
+        await reply(
             "این سفارش دیگر قابل پرداخت نیست. لطفاً دوباره خرید را شروع کنید.",
-            reply_markup=await _menu_keyboard(context, update.effective_user.id),
+            reply_markup=await user_menu_keyboard(db, update.effective_user.id),
         )
         return
 
     plan = await db.get_plan(order["plan_name"]) or {}
+    is_topup = (order.get("kind") or "service") == "topup"
     amount = int(order["amount"] or 0)
-    # مبلغ را از پلن فعلی هم بخوان؛ اگر سفارش قدیمی/خراب بود اصلاح کن
     plan_price = int(plan.get("price") or 0)
-    if plan_price > 0 and amount != plan_price:
-        logger.warning(
-            "مبلغ سفارش %s (%s) با پلن %s (%s) یکی نبود — مبلغ پلن اعمال شد",
-            order_id,
-            amount,
-            order.get("plan_name"),
-            plan_price,
-        )
-        await db.update_order_amount(order_id, plan_price)
-        amount = plan_price
+    if not is_topup and plan_price > 0 and amount != plan_price * max(
+        1, int(order.get("quantity") or 1)
+    ):
+        amount = plan_price * max(1, int(order.get("quantity") or 1))
+        logger.warning("مبلغ سفارش %s با پلن اصلاح شد: %s", order_id, amount)
+        await db.update_order_amount(order_id, amount)
 
-    await db.create_payment(
-        order_id,
-        "card",
-        f"card:{card['id']}|{card['number']}",
-    )
+    await db.create_payment(order_id, "card", f"card:{card['id']}|{card['number']}")
     context.user_data["order_id"] = order_id
     context.user_data["awaiting_receipt"] = True
     context.user_data["awaiting_receipt_order_id"] = int(order_id)
     context.user_data["shown_card_id"] = card["id"]
 
     bank_line = f"🏛 بانک: <b>{card['bank']}</b>\n" if card.get("bank") else ""
+    if is_topup:
+        title = "➕ <b>افزایش موجودی — کارت به کارت</b>"
+        item = f"💰 مبلغ شارژ: <b>{format_price_fa(amount)} تومان</b>"
+    else:
+        quantity = max(1, int(order.get("quantity") or 1))
+        title = "🏦 <b>پرداخت کارت به کارت</b>"
+        item = (
+            f"📦 پلن: <b>{plan.get('name', order['plan_name'])}</b>\n"
+            f"📊 حجم: <b>{plan_volume_label(plan)}</b>\n"
+            f"👥 تعداد: <b>{to_fa_digits(quantity)}</b>"
+        )
     text = (
-        f"🏦 <b>پرداخت کارت به کارت</b>\n\n"
-        f"📦 پلن: <b>{plan.get('name', order['plan_name'])}</b>\n"
+        f"{title}\n\n"
+        f"{item}\n"
         f"💳 شماره کارت:\n<code>{card['number']}</code>\n\n"
         f"{bank_line}"
         f"👤 به نام: <b>{card['holder'] or '—'}</b>\n"
-        f"💰 مبلغ: <b>{format_price(amount)} تومان</b>\n"
+        f"💰 مبلغ: <b>{format_price_fa(amount)} تومان</b>\n"
         f"🆔 سفارش: <code>{order_id}</code>\n\n"
         f"⚠️ مبلغ را دقیقاً همین عدد واریز کنید.\n"
         f"بعد از واریز، <b>عکس رسید</b> یا <b>شماره پیگیری</b> را همین‌جا بفرستید.\n"
-        f"پس از تایید ادمین، اشتراک فعال می‌شود.\n\n"
+        f"پس از تایید ادمین، سفارش شما فعال می‌شود.\n\n"
         f"برای انصراف، «لغو سفارش» را بزنید."
     )
-    await update.message.reply_text(
-        text,
-        parse_mode="HTML",
-        reply_markup=awaiting_receipt_keyboard(),
-    )
+    await reply(text, parse_mode="HTML", reply_markup=awaiting_receipt_keyboard())
+
+
+async def pay_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """پرداخت کامل از کیف پول (غیرقابل برداشت نقدی)."""
+    db = context.bot_data["db"]
+    reply = _replier(update)
+    user_id = update.effective_user.id
+    order_id = context.user_data.get("order_id")
+    order = await db.get_order(order_id) if order_id else None
+    if not order or int(order["user_id"]) != user_id:
+        await reply(
+            "سفارش پیدا نشد.",
+            reply_markup=await user_menu_keyboard(db, user_id),
+        )
+        return
+    if (order.get("kind") or "service") == "topup":
+        await reply("برای افزایش موجودی نمی‌توانید از خود کیف پول استفاده کنید.")
+        return
+    if order.get("status") == "paid":
+        await reply(
+            "این سفارش قبلاً فعال شده است.",
+            reply_markup=await user_menu_keyboard(db, user_id),
+        )
+        return
+    amount = int(order["amount"] or 0)
+    if amount <= 0:
+        await reply("مبلغ سفارش نامعتبر است.")
+        return
+    wallet = await db.get_wallet(user_id)
+    if wallet < amount:
+        await reply(
+            f"موجودی کیف پول کافی نیست.\n\n"
+            f"مبلغ سفارش: <b>{format_price_fa(amount)} تومان</b>\n"
+            f"موجودی شما: <b>{format_price_fa(wallet)} تومان</b>\n\n"
+            f"می‌توانید «درگاه پرداخت» را بزنید یا از کارت به کارت استفاده کنید.",
+            parse_mode="HTML",
+        )
+        return
+    if not await db.try_debit_wallet(
+        user_id,
+        amount,
+        kind="purchase",
+        description=f"خرید سرویس — سفارش {order_id}",
+    ):
+        await reply(
+            "کسر از کیف پول ناموفق بود. دوباره تلاش کنید.",
+            reply_markup=await user_menu_keyboard(db, user_id),
+        )
+        return
+    await db.create_payment(order_id, "wallet")
+    ok = await activate_subscription(context, user_id, order_id)
+    if not ok:
+        await db.add_wallet(
+            user_id,
+            amount,
+            kind="refund",
+            description=f"بازگشت وجه — سفارش {order_id}",
+        )
+        await reply(
+            "فعال‌سازی ناموفق بود. مبلغ به کیف پول برگردانده شد.",
+            reply_markup=await user_menu_keyboard(db, user_id),
+        )
+        return
+    context.user_data.pop("order_id", None)
+
+
+pay_balance = pay_wallet
 
 
 async def cancel_order(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """لغو سفارش"""
+    """لغو سفارش."""
     order_id = context.user_data.get("order_id")
     db = context.bot_data["db"]
-
     if order_id:
         await db.update_order_status(order_id, "cancelled")
+    from handlers.buy import clear_buy_state
 
-    from handlers.commerce import clear_checkout_state
-
-    clear_checkout_state(context)
-
-    await update.message.reply_text(
+    clear_buy_state(context)
+    context.user_data.pop("awaiting_receipt", None)
+    context.user_data.pop("awaiting_receipt_order_id", None)
+    await _replier(update)(
         "❌ سفارش لغو شد.\n\nهر زمان خواستید دوباره خرید کنید.",
-        reply_markup=await _menu_keyboard(context, update.effective_user.id),
+        reply_markup=await user_menu_keyboard(db, update.effective_user.id),
     )
 
 
 async def handle_receipt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """دریافت رسید از کاربر (عکس یا متن) و ذخیره برای پنل ادمین"""
+    """دریافت رسید از کاربر (عکس یا متن) و ذخیره برای پنل ادمین."""
     if not context.user_data.get("awaiting_receipt"):
         return
 
@@ -587,7 +366,7 @@ async def handle_receipt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         context.user_data.pop("awaiting_receipt_order_id", None)
         await update.message.reply_text(
             "سفارش فعال برای دریافت رسید پیدا نشد. دوباره خرید را شروع کنید.",
-            reply_markup=await _menu_keyboard(context, user_id),
+            reply_markup=await user_menu_keyboard(db, user_id),
         )
         return
 
@@ -613,22 +392,26 @@ async def handle_receipt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     context.user_data["awaiting_receipt"] = False
     context.user_data.pop("awaiting_receipt_order_id", None)
 
+    plan = await db.get_plan(order["plan_name"]) or {}
+    title = (
+        "افزایش موجودی کیف پول"
+        if (order.get("kind") or "service") == "topup"
+        else plan.get("name", order["plan_name"])
+    )
     await update.message.reply_text(
         f"✅ رسید شما دریافت شد.\n\n"
-        f"📦 پلن: <b>{(await db.get_plan(order['plan_name']) or {}).get('name', order['plan_name'])}</b>\n"
-        f"💰 مبلغ: <b>{format_price(order['amount'])} تومان</b>\n"
+        f"📦 مورد: <b>{title}</b>\n"
+        f"💰 مبلغ: <b>{format_price_fa(order['amount'])} تومان</b>\n"
         f"🆔 شماره سفارش: <code>{order_id}</code>\n\n"
         f"⏳ ادمین در حال بررسی رسید شماست.\n"
-        f"پس از تایید، اشتراک شما فعال خواهد شد.",
+        f"پس از تایید، سفارش شما فعال خواهد شد.",
         parse_mode="HTML",
-        reply_markup=await _menu_keyboard(context, user_id),
+        reply_markup=await user_menu_keyboard(db, user_id),
     )
 
     from config import NOTIFY_IDS
-    from utils.keyboard import admin_order_keyboard
 
     order = await db.get_order(order_id)
-    plan = await db.get_plan(order["plan_name"]) if order else None
     shown_card = ""
     try:
         pay_rows = await db._fetchall(
@@ -651,8 +434,8 @@ async def handle_receipt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             admin_text = (
                 f"🧾 <b>رسید جدید دریافت شد</b>\n\n"
                 f"👤 کاربر: <code>{user_id}</code>\n"
-                f"📦 پلن: {(plan or {}).get('name', order['plan_name'] if order else '—')}\n"
-                f"💰 مبلغ: {format_price(order['amount'])} تومان\n"
+                f"📦 مورد: {title}\n"
+                f"💰 مبلغ: {format_price_fa(order['amount'])} تومان\n"
                 f"{card_line}"
                 f"🆔 سفارش: <code>{order_id}</code>\n"
                 f"📝 یادداشت: {receipt_note or '—'}"
@@ -704,19 +487,56 @@ async def send_activation_messages(
         logger.warning("ارسال پیام فعال‌سازی ناموفق: %s", exc)
 
 
+async def activate_topup(
+    context: ContextTypes.DEFAULT_TYPE, order: dict
+) -> bool:
+    """تایید افزایش موجودی — شارژ کیف پول."""
+    db = context.bot_data["db"]
+    order_id = int(order["id"])
+    user_id = int(order["user_id"])
+    amount = int(order.get("amount") or 0)
+    if amount <= 0:
+        return False
+    await db.add_wallet(
+        user_id,
+        amount,
+        kind="topup",
+        description=f"افزایش موجودی — سفارش {order_id}",
+    )
+    await db.update_order_status(order_id, "paid")
+    await db.update_order_payments_status(order_id, "paid")
+    try:
+        await context.bot.send_message(
+            chat_id=user_id,
+            text=(
+                f"✅ <b>موجودی شما افزایش یافت</b>\n\n"
+                f"💰 مبلغ: <b>{format_price_fa(amount)} تومان</b>\n"
+                f"👛 موجودی جدید: <b>{format_price_fa(await db.get_wallet(user_id))} تومان</b>\n"
+                f"🆔 سفارش: <code>{order_id}</code>"
+            ),
+            parse_mode="HTML",
+            reply_markup=await user_menu_keyboard(db, user_id),
+        )
+    except Exception:
+        logger.warning("پیام شارژ کیف پول برای %s ارسال نشد", user_id)
+    return True
+
 
 async def activate_subscription(
     context: ContextTypes.DEFAULT_TYPE,
     user_id: int,
     order_id: int,
 ) -> bool:
-    """فعال‌سازی اشتراک کاربر پس از تایید پرداخت"""
+    """فعال‌سازی سفارش: شارژ کیف پول یا ساخت/تمدید سرویس(ها)."""
     db = context.bot_data["db"]
     from handlers.commerce import marzban_for_order
 
     order = await db.get_order(order_id)
     if not order:
         return False
+
+    if (order.get("kind") or "service") == "topup":
+        return await activate_topup(context, order)
 
     plan = await db.get_plan(order["plan_name"])
     if not plan:
@@ -727,42 +547,55 @@ async def activate_subscription(
     renew_username = (order.get("renew_username") or "").strip()
     is_renew = bool(renew_username)
     config_name = (order.get("config_name") or "").strip() or None
+    quantity = max(1, int(order.get("quantity") or 1))
+    location = await _location_for_order(context, order)
 
     limit_bytes = plan_data_limit_bytes(plan)
-    if is_renew:
-        marzban_username = renew_username
-        result = await marzban.renew_user(
-            marzban_username,
-            plan["data_limit_gb"],
-            plan["days"],
-            data_limit_bytes=limit_bytes,
-        )
-    else:
-        marzban_username, result = await marzban.create_fresh_user(
-            user_id,
-            plan["data_limit_gb"],
-            plan["days"],
-            name=config_name,
-            data_limit_bytes=limit_bytes,
-        )
-
-    if not result:
+    created: list[tuple[str, dict]] = []
+    invoice = ""
+    try:
+        if is_renew:
+            result = await marzban.renew_user(
+                renew_username,
+                plan["data_limit_gb"],
+                plan["days"],
+                data_limit_bytes=limit_bytes,
+            )
+            if not result:
+                return False
+            created.append((renew_username, result))
+        else:
+            for index in range(quantity):
+                base = config_name
+                if base and quantity > 1:
+                    base = base if index == 0 else f"{config_name}{index + 1}"
+                username, result = await marzban.create_fresh_user(
+                    user_id,
+                    plan["data_limit_gb"],
+                    plan["days"],
+                    name=base,
+                    data_limit_bytes=limit_bytes,
+                )
+                if not username or not result:
+                    logger.error(
+                        "ساخت کانفیگ %s/%s برای سفارش %s ناموفق بود",
+                        index + 1,
+                        quantity,
+                        order_id,
+                    )
+                    continue
+                created.append((username, result))
+    finally:
         if temporary:
             await marzban.close()
-        logger.error(
-            "%s Marzban ناموفق — user=%s order=%s username=%s",
-            "تمدید" if is_renew else "فعال‌سازی",
-            user_id,
-            order_id,
-            marzban_username,
-        )
+
+    if not created:
         return False
 
-    await db.set_marzban_username(user_id, marzban_username)
+    await db.set_marzban_username(user_id, created[-1][0])
     await db.update_order_status(order_id, "paid")
     await db.update_order_payments_status(order_id, "paid")
 
-    # کمیسیون رفرال — هر خرید موفق
     try:
         reward = await db.apply_referral_reward(order_id)
         if reward:
@@ -773,9 +606,9 @@ async def activate_subscription(
                     text=(
                         f"🎁 <b>پاداش دعوت واریز شد</b>\n\n"
                         f"یک نفر با کد دعوت شما خرید کرد "
-                        f"(مبلغ خرید: <b>{format_price(order_amount)} تومان</b>).\n"
+                        f"(مبلغ خرید: <b>{format_price_fa(order_amount)} تومان</b>).\n"
                         f"سهم شما: <b>{reward['percent']}٪</b> = "
-                        f"<b>{format_price(reward['amount'])} تومان</b>\n"
+                        f"<b>{format_price_fa(reward['amount'])} تومان</b>\n"
                         f"این مبلغ به کیف پولتان اضافه شد؛ صرفاً برای خرید VPN "
                         f"داخل ربات قابل استفاده است و امکان برداشت نقدی ندارد."
                     ),
@@ -786,35 +619,31 @@ async def activate_subscription(
     except Exception as exc:
         logger.warning("اعمال رفرال برای سفارش %s ناموفق: %s", order_id, exc)
 
-    direct_link = extract_direct_link(result)
-    if not direct_link:
-        fetched = await marzban.get_user(marzban_username)
-        direct_link = extract_direct_link(fetched)
-    if temporary:
-        await marzban.close()
-    if not direct_link:
-        logger.warning(
-            "لینک اتصال برای سفارش %s از Marzban دریافت نشد",
-            order_id,
-        )
+    links: list[tuple[str, str]] = []
+    for username, result in created:
+        direct = extract_direct_link(result)
+        if not direct:
+            fetched = await marzban.get_user(username)
+            direct = extract_direct_link(fetched)
+        if direct:
+            links.append((username, direct))
 
-    invoice = ""
     try:
         invoice = await db.ensure_invoice(order_id)
     except Exception:
         logger.warning("صدور فاکتور برای سفارش %s ناموفق بود", order_id)
 
     volume = format_plan_volume(plan)
-    if is_renew:
-        if direct_link:
-            import html as html_mod
+    menu = await user_menu_keyboard(db, user_id)
+    location_line = f"📍 لوکیشن: <b>{location}</b>\n" if location else ""
 
-            link_block = f"<code>{html_mod.escape(direct_link, quote=False)}</code>"
-        else:
-            link_block = (
-                "⚠️ لینک اتصال از سرور دریافت نشد.\n"
-                "لطفاً با پشتیبانی تماس بگیرید."
-            )
+    if is_renew:
+        link = links[0][1] if links else ""
+        link_block = (
+            f"<code>{html_mod.escape(link, quote=False)}</code>"
+            if link
+            else "⚠️ لینک اتصال از سرور دریافت نشد.\nلطفاً با پشتیبانی تماس بگیرید."
+        )
         invoice_block = ""
         if invoice:
             invoice_block = (
@@ -823,28 +652,65 @@ async def activate_subscription(
             )
         text = (
             f"✅ <b>اشتراک شما تمدید شد!</b>\n\n"
-            f"📦 پلن: <b>{plan['name']}</b>\n"
+            f"📦 پلن: <b>{plan_title(plan)}</b>\n"
             f"📊 حجم: <b>{volume}</b>\n"
             f"📅 مدت افزوده‌شده: <b>{plan['days']} روز</b>\n"
-            f"👤 کانفیگ: <code>{marzban_username}</code>\n"
+            f"{location_line}"
+            f"👤 کانفیگ: <code>{renew_username}</code>\n"
             + invoice_block
             + "\n"
             f"مصرف قبلی ریست شد و حجم/مدت پلن جدید روی همین کانفیگ اعمال گردید.\n\n"
             f"🔗 <b>لینک اتصال</b>\n{link_block}\n\n"
+            f"🧭 راهنمای اتصال:\n{guide_url(renew_username)}\n\n"
             f"🦅 با تشکر از انتخاب شما — Falcon VPN"
         )
-    else:
+        await send_activation_messages(
+            context.bot, user_id, text, menu, link or None
+        )
+        return True
+
+    if len(created) == 1 and links:
+        username, link = links[0]
         text = build_activation_message(
-            plan_name=plan["name"],
+            plan_name=plan_title(plan),
             data_limit_gb=plan["data_limit_gb"],
             days=plan["days"],
-            marzban_username=marzban_username,
-            direct_link=direct_link,
+            marzban_username=username,
+            direct_link=link,
             invoice_number=invoice or None,
             volume_label=volume,
+            location=location or None,
+            guide_url=guide_url(username),
         )
-    menu = await _menu_keyboard(context, user_id)
-    await send_activation_messages(context.bot, user_id, text, menu, direct_link)
+        await send_activation_messages(context.bot, user_id, text, menu, link)
+    else:
+        blocks = []
+        for index, (username, link) in enumerate(links, start=1):
+            blocks.append(
+                f"{html_mod.escape(str(index))}️⃣ <code>{html_mod.escape(username)}</code>\n"
+                f"<code>{html_mod.escape(link, quote=False)}</code>"
+            )
+        missing = len(created) - len(links)
+        warning = (
+            f"\n⚠️ {missing} کانفیگ بدون لینک ساخته شد؛ با پشتیبانی تماس بگیرید."
+            if missing
+            else ""
+        )
+        text = (
+            f"✅ <b>سرویس‌های شما فعال شد!</b>\n\n"
+            f"📦 پلن: <b>{plan_title(plan)}</b>\n"
+            f"📊 حجم هر کانفیگ: <b>{volume}</b>\n"
+            f"📅 مدت: <b>{plan['days']} روز</b>\n"
+            f"{location_line}"
+            f"👥 تعداد: <b>{to_fa_digits(len(created))}</b>\n"
+            f"🧾 شماره پیگیری: <code>{invoice}</code>\n"
+            f"{warning}\n"
+            f"🔗 <b>لینک‌های اتصال</b>\n\n" + "\n\n".join(blocks) + "\n\n"
+            f"برای مدیریت و راهنمای اتصال هر کانفیگ، از «🔗 سرویس های من» استفاده کنید.\n\n"
+            f"🦅 با تشکر از انتخاب شما — Falcon VPN"
+        )
+        first_link = links[0][1] if links else None
+        await send_activation_messages(context.bot, user_id, text, menu, first_link)
 
     if is_trial_plan(plan):
         try:
@@ -852,9 +718,13 @@ async def activate_subscription(
         except Exception:
             logger.warning("ثبت trial_used برای user=%s ناموفق بود", user_id)
 
-    try:
-        context.user_data.pop("renew_username", None)
-        context.user_data.pop("checkout_mode", None)
-    except Exception:
-        pass
+    context.user_data.pop("renew_username", None)
+    context.user_data.pop("checkout_mode", None)
     return True
+
+
+async def show_plans(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """سازگاری: ورود به خرید سرویس جدید."""
+    from handlers.buy import show_buy_menu
+
+    await show_buy_menu(update, context)

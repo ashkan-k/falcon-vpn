@@ -1,4 +1,5 @@
 {% extends "panel/base.html" %}
+{% load jalali_tags %}
 {% block title %}Falcon VPN | {% if is_edit %}ویرایش پلن{% else %}پلن جدید{% endif %}{% endblock %}
 {% block content %}
 <div class="page-header page-header-with-back">
@@ -9,31 +10,66 @@
     <p class="page-subtitle">{% if is_edit %}شناسه {{ form.plan_id }}{% else %}شناسه بعد از ساخت عوض نمی‌شود{% endif %}</p>
   </div>
 </div>
-<div class="card" style="max-width:640px">
+<div class="card" style="max-width:720px;margin-inline:auto">
   <div class="card-body">
     <form method="post">{% csrf_token %}
       {% if not is_edit %}
       <div class="form-group">
         <label class="form-label">شناسه پلن</label>
-        <input class="form-input" type="text" name="plan_id" value="{{ form.plan_id }}" required placeholder="plan_10g" dir="ltr">
+        <input class="form-input" type="text" name="plan_id" value="{{ form.plan_id }}" required placeholder="vol_50_1" dir="ltr">
       </div>
       {% else %}
       <input type="hidden" name="plan_id" value="{{ form.plan_id }}">
       {% endif %}
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">نوع سرویس</label>
+          <select class="form-select" name="category">
+            <option value="volume" {% if form.category == 'volume' %}selected{% endif %}>🟠 حجمی</option>
+            <option value="unlimited" {% if form.category == 'unlimited' %}selected{% endif %}>🔵 نامحدود</option>
+            <option value="trial" {% if form.category == 'trial' %}selected{% endif %}>🎁 تست رایگان</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">مدت (ماه)</label>
+          <select class="form-select" name="months">
+            {% for m in "123456789" %}
+            <option value="{{ m }}" {% if form.months|stringformat:"s" == m %}selected{% endif %}>{{ m|fa }} ماهه</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
       <div class="form-group">
         <label class="form-label">نام نمایشی</label>
-        <input class="form-input" name="name" value="{{ form.name }}" required>
+        <input class="form-input" name="name" value="{{ form.name }}" required placeholder="۵۰ گیگابایت — ۱ ماهه">
       </div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">حجم (گیگ)</label><input class="form-input" type="number" name="data_limit_gb" value="{{ form.data_limit_gb }}" min="1" required></div>
-        <div class="form-group"><label class="form-label">مدت (روز)</label><input class="form-input" type="number" name="days" value="{{ form.days }}" min="1" required></div>
+        <div class="form-group">
+          <label class="form-label">حجم (گیگ)</label>
+          <input class="form-input" type="number" name="data_limit_gb" value="{{ form.data_limit_gb }}" min="0" required>
+          <div class="form-hint">برای سرویس نامحدود یا تست، ۰ بگذارید.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">مدت (روز)</label>
+          <input class="form-input" type="number" name="days" value="{{ form.days }}" min="1" required>
+        </div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">قیمت (تومان)</label><input class="form-input" type="number" name="price" value="{{ form.price }}" min="1" required></div>
-        <div class="form-group"><label class="form-label">ایموجی</label><input class="form-input" name="emoji" value="{{ form.emoji }}" maxlength="8"></div>
+        <div class="form-group">
+          <label class="form-label">قیمت (تومان)</label>
+          <input class="form-input" type="number" name="price" value="{{ form.price }}" min="0" required>
+          <div class="form-hint">برای سرویس تست، ۰ بگذارید.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">ایموجی</label>
+          <input class="form-input" name="emoji" value="{{ form.emoji }}" maxlength="8">
+        </div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">ترتیب</label><input class="form-input" type="number" name="sort_order" value="{{ form.sort_order }}" min="0"></div>
+        <div class="form-group">
+          <label class="form-label">ترتیب</label>
+          <input class="form-input" type="number" name="sort_order" value="{{ form.sort_order }}" min="0">
+        </div>
         <div class="form-group">
           <label class="form-label">وضعیت</label>
           <select class="form-select" name="is_active">
@@ -41,6 +77,14 @@
             <option value="0" {% if not form.is_active %}selected{% endif %}>غیرفعال</option>
           </select>
         </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">منبع نمایش</label>
+        <select class="form-select" name="bot_only">
+          <option value="1" {% if form.bot_only %}selected{% endif %}>فقط ربات تلگرام</option>
+          <option value="0" {% if not form.bot_only %}selected{% endif %}>ربات + فروشگاه وردپرس</option>
+        </select>
+        <div class="form-hint">پلن‌های «فقط ربات» در فروشگاه وردپرس نمایش داده نمی‌شوند.</div>
       </div>
       <div class="action-bar">
         <button class="btn btn-primary">ذخیره</button>
