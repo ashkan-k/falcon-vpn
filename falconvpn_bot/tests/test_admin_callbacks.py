@@ -54,12 +54,34 @@ class FakeDB:
     def __init__(self) -> None:
         self.status_updates: list[tuple[int, str]] = []
         self.banned: list[int] = []
+        self.order_status = "awaiting_review"
+        self.reviewed_by = None
 
     async def get_order(self, order_id: int) -> dict:
-        return {"id": order_id, "user_id": 555, "plan_name": "plan_5g", "amount": 35000}
+        return {
+            "id": order_id,
+            "user_id": 555,
+            "plan_name": "plan_5g",
+            "amount": 35000,
+            "status": self.order_status,
+            "reviewed_by": self.reviewed_by,
+        }
+
+    async def claim_order_for_review(self, order_id: int, admin_id: int) -> bool:
+        if self.order_status not in {"pending", "awaiting_review"}:
+            return False
+        if self.reviewed_by not in (None, 0, admin_id):
+            return False
+        self.reviewed_by = admin_id
+        return True
+
+    async def release_order_claim(self, order_id: int, admin_id: int) -> None:
+        if self.reviewed_by == admin_id:
+            self.reviewed_by = None
 
     async def update_order_status(self, order_id: int, status: str) -> None:
         self.status_updates.append((order_id, status))
+        self.order_status = status
 
     async def update_order_payments_status(self, order_id: int, status: str) -> None:
         self.status_updates.append((order_id, f"pay:{status}"))
@@ -92,6 +114,7 @@ def load_admin_module(admin_ids: list[int]):
     import config
 
     config.ADMIN_IDS = list(admin_ids)
+    config.NOTIFY_IDS = list(admin_ids)
     if "handlers.admin" in sys.modules:
         return importlib.reload(sys.modules["handlers.admin"])
     return importlib.import_module("handlers.admin")

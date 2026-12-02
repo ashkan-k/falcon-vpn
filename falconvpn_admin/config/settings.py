@@ -122,6 +122,25 @@ MEDIA_ROOT = Path(
 # توکن ربات برای ارسال همگانی از پنل
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 
+
+def _telegram_id_list(name: str) -> list[int]:
+    raw = (os.getenv(name) or "").replace(";", ",")
+    result: list[int] = []
+    for part in raw.split(","):
+        value = part.strip()
+        if value.isdigit():
+            result.append(int(value))
+    return result
+
+
+# ادمین‌های تلگرام برای اطلاع‌رسانی «سفارش توسط ادمین دیگر بررسی شد»
+ADMIN_IDS = _telegram_id_list("ADMIN_IDS") or _telegram_id_list("ALERT_ADMIN_IDS")
+NOTIFY_IDS = (
+    _telegram_id_list("NOTIFY_IDS")
+    or _telegram_id_list("ALERT_ADMIN_IDS")
+    or ADMIN_IDS
+)
+
 # کلید امضای لینک صفحه راهنمای اتصال (باید با GUIDE_SECRET ربات یکی باشد)
 GUIDE_SECRET = os.getenv("GUIDE_SECRET", "falcon-guide-dev-secret")
 

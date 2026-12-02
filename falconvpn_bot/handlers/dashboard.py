@@ -8,7 +8,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from config import format_price_fa, to_fa_digits
-from utils.helpers import ltr_mark, to_fa_digits as _fa, to_shamsi, user_menu_keyboard
+from utils.helpers import rtl, to_fa_digits as _fa, to_shamsi, user_menu_keyboard
 from utils.keyboard import (
     dashboard_inline_keyboard,
     topup_amounts_keyboard,
@@ -63,11 +63,12 @@ async def _profile_text(context: ContextTypes.DEFAULT_TYPE, user) -> str:
     wallet = await db.get_wallet(user.id)
     username = f"@{user.username}" if user.username else "—"
     name = user.first_name or "—"
-    return (
+    from utils.helpers import ltr_mark
+    return rtl(
         "📊 <b>داشبورد من</b>\n\n"
         f"📛 نام تلگرامی: <b>{name}</b>\n"
         f"🆔 آیدی عددی: <code>{ltr_mark(user.id)}</code>\n"
-        f"🏷 آیدی انگلیسی: {ltr_mark(username)}\n"
+        f"🏷 آیدی انگلیسی: <code>{ltr_mark(username)}</code>\n"
         f"📦 تعداد سرویس ها: <b>{to_fa_digits(count)}</b>\n"
         f"💰 موجودی کیف پول: <b>{format_price_fa(wallet)} تومان</b>"
     )
@@ -120,29 +121,57 @@ async def _show_transactions(update: Update, context: ContextTypes.DEFAULT_TYPE)
     db = context.bot_data["db"]
     user_id = update.effective_user.id
     rows = await db.list_wallet_tx(user_id, limit=10)
+    balance = await db.get_wallet(user_id)
     if not rows:
-        text = (
+        text = rtl(
             "🧾 <b>تراکنش های من</b>\n\n"
             "هنوز تراکنشی ثبت نشده است.\n"
-            "با دعوت دوستان یا افزایش موجودی، تراکنش‌ها اینجا نمایش داده می‌شوند."
+            "با دعوت دوستان یا افزایش موجودی، تراکنش‌ها اینجا نمایش داده می‌شوند.\n\n"
+            f"💰 موجودی فعلی: <b>{format_price_fa(balance)} تومان</b>"
         )
     else:
-        lines = ["🧾 <b>تراکنش های من</b>", ""]
-        for row in rows:
+        kind_emoji = {
+            "topup": "💰",
+            "purchase": "🛒",
+            "refund": "↩️",
+            "referral": "🎁",
+            "invite": "🎁",
+        }
+        kind_label = {
+            "topup": "افزایش موجودی",
+            "purchase": "خرید سرویس",
+            "refund": "بازپرداخت",
+            "referral": "پاداش دعوت",
+            "invite": "هدیه دعوت",
+        }
+        lines = [
+            "🧾 <b>تراکنش های من</b>",
+            "",
+            f"💰 موجودی فعلی: <b>{format_price_fa(balance)} تومان</b>",
+            "",
+        ]
+        for index, row in enumerate(rows, start=1):
             amount = int(row.get("amount") or 0)
             sign = "➕" if amount > 0 else "➖"
             amount_text = format_price_fa(abs(amount))
             description = (row.get("description") or "").strip() or "تراکنش"
             created = _stamp(str(row.get("created_at") or ""))
-            lines.append(f"{sign} <b>{amount_text} تومان</b> — {description}")
+            kind = str(row.get("kind") or "").strip().lower()
+            emoji = kind_emoji.get(kind, "💳")
+            label = kind_label.get(kind, kind.capitalize())
+            lines.append(f"┌─ {emoji} <b>{label}</b>")
+            lines.append(f"│ 💵 مبلغ: {sign} <b>{amount_text} تومان</b>")
+            lines.append(f"│ 📝 توضیح: {description}")
             if created:
-                lines.append(f"     <i>{created}</i>")
+                lines.append(f"│ 🕒 تاریخ: {created}")
+            lines.append("└───────────────────")
+            lines.append("")
         lines.append("")
         lines.append(
-            "موجودی کیف پول فقط برای خرید سرویس داخل ربات قابل استفاده است "
+            "ℹ️ موجودی کیف پول فقط برای خرید سرویس داخل ربات قابل استفاده است "
             "و امکان برداشت نقدی ندارد."
         )
-        text = "\n".join(lines)
+        text = rtl("\n".join(lines))
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 
     await query.message.reply_text(

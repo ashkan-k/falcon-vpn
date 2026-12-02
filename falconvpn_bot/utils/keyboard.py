@@ -214,6 +214,18 @@ def dashboard_inline_keyboard() -> InlineKeyboardMarkup:
     )
 
 
+def wallet_inline_keyboard() -> InlineKeyboardMarkup:
+    """دکمه‌های شیشه‌ای بخش کیف پول و دعوت (افزایش موجودی + تراکنش‌ها)."""
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton("➕ افزایش موجودی", callback_data="dash:topup"),
+                InlineKeyboardButton("🧾 تراکنش های من", callback_data="dash:tx"),
+            ]
+        ]
+    )
+
+
 def topup_amounts_keyboard() -> InlineKeyboardMarkup:
     amounts = (50_000, 100_000, 200_000, 500_000)
     rows = [

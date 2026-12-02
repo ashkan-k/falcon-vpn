@@ -1,0 +1,16 @@
+Test 1: OK - Admin notification function exists
+Test 2: OK - Wallet increase balance button exists
+Test 3: OK - Success message after toggle exists
+Test 4: OK - Separate volume/days messages exist
+Test 5: OK - Separate QR codes for multiple configs
+Test 6: OK - Config name validation exists
+Test 7: OK - Button text is 'QR کانفیگ' (correct)
+Test 8: OK - Transaction list UI improved
+Test 9: OK - Right-alignment fix applied
+Test 10: OK - VPN app button fixed with window.open
+Test 11: OK - Admin panel plan types exist
+Test 12: OK - Admin panel filters exist
+
+--- Summary ---
+Passed: 12/12
+Failed: 0/12

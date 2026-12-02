@@ -20,6 +20,10 @@ ORDERS_OPTIONAL_COLUMNS: dict[str, str] = {
     "referral_user_id": "ALTER TABLE orders ADD COLUMN referral_user_id INTEGER",
     "refunded": "ALTER TABLE orders ADD COLUMN refunded INTEGER DEFAULT 0",
     "renew_username": "ALTER TABLE orders ADD COLUMN renew_username TEXT",
+    "quantity": "ALTER TABLE orders ADD COLUMN quantity INTEGER DEFAULT 1",
+    "unit_price": "ALTER TABLE orders ADD COLUMN unit_price INTEGER",
+    "kind": "ALTER TABLE orders ADD COLUMN kind TEXT DEFAULT 'service'",
+    "reviewed_by": "ALTER TABLE orders ADD COLUMN reviewed_by INTEGER",
 }
 
 

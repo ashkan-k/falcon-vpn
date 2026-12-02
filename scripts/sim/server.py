@@ -34,11 +34,21 @@ MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 
 sys.path.insert(0, str(BOT_DIR))
 
+# config.py با override=True فایل .env واقعی را بار می‌کند؛ برای شبیه‌ساز
+# ادمین‌های تست را بعد از ایمپورت اجباری می‌کنیم.
+try:
+    import config as _sim_config
+
+    _sim_config.ADMIN_IDS = [999000111, 999000222]
+    _sim_config.NOTIFY_IDS = [999000111, 999000222]
+except Exception:  # pragma: no cover - فقط برای شبیه‌ساز
+    pass
+
 os.environ.setdefault("BOT_TOKEN", "123456:simulator-token")
 os.environ.setdefault("BOT_USERNAME", "FalconVPNs_bot")
 os.environ.setdefault("CHANNEL_USERNAME", "")
-os.environ.setdefault("ADMIN_IDS", "999000111")
-os.environ.setdefault("NOTIFY_IDS", "999000111")
+os.environ.setdefault("ADMIN_IDS", "999000111,999000222")
+os.environ.setdefault("NOTIFY_IDS", "999000111,999000222")
 os.environ.setdefault("MARZBAN_URL", "http://127.0.0.1:8099")
 os.environ.setdefault("MARZBAN_USERNAME", "ashkan")
 os.environ.setdefault("MARZBAN_PASSWORD", "demo")
@@ -396,6 +406,7 @@ class Sim:
     async def send_callback(self, data: str) -> None:
         from main import handle_text  # noqa: F401
 
+        from handlers.admin import approve_order, reject_order
         from handlers.buy import buy_callback
         from handlers.dashboard import dashboard_callback
         from handlers.payments import payment_callback
@@ -411,6 +422,8 @@ class Sim:
             "dash": dashboard_callback,
             "pay": payment_callback,
             "trial": trial_callback,
+            "approve": approve_order,
+            "reject": reject_order,
         }
         handler = handlers.get(prefix)
         if handler is None:
@@ -601,6 +614,49 @@ class Handler(BaseHTTPRequestHandler):
             CONV.username = body.get("username") or CONV.username
             CONV.first_name = body.get("first_name") or CONV.first_name
             SIM.user = FakeUser(CONV.user_id, CONV.username, CONV.first_name)
+            return {"ok": True}
+        if path == "/api/create_order":
+            order_id = LOOP.run_until_complete(
+                SIM.db.create_order(
+                    int(body.get("user_id") or CONV.user_id),
+                    str(body.get("plan_name") or "plan_5g"),
+                    int(body.get("amount") or 45000),
+                    str(body.get("payment_method") or "card"),
+                    config_name=body.get("config_name"),
+                    quantity=int(body.get("quantity") or 1),
+                    unit_price=int(body.get("unit_price") or body.get("amount") or 45000),
+                    kind=str(body.get("kind") or "service"),
+                )
+            )
+            if body.get("status"):
+                LOOP.run_until_complete(
+                    SIM.db.update_order_status(order_id, str(body["status"]))
+                )
+            return {"ok": True, "order_id": order_id}
+        if path == "/api/activate":
+            from handlers.shop import activate_subscription
+
+            ok = LOOP.run_until_complete(
+                activate_subscription(
+                    SIM.context,
+                    int(body.get("user_id") or CONV.user_id),
+                    int(body["order_id"]),
+                )
+            )
+            return {"ok": bool(ok)}
+        if path == "/api/userdata":
+            SIM.context.user_data.update(body.get("data") or {})
+            return {"ok": True, "user_data": dict(SIM.context.user_data)}
+        if path == "/api/wallet":
+            user_id = int(body.get("user_id") or CONV.user_id)
+            LOOP.run_until_complete(
+                SIM.db.add_wallet(
+                    user_id,
+                    int(body.get("delta") or 0),
+                    kind=str(body.get("kind") or "topup"),
+                    description=str(body.get("description") or ""),
+                )
+            )
             return {"ok": True}
         return None
 

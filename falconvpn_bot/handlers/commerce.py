@@ -7,8 +7,9 @@ import re
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from config import format_price
-from utils.helpers import user_menu_keyboard
+from config import format_price_fa
+from utils.helpers import rtl, user_menu_keyboard
+from utils.keyboard import wallet_inline_keyboard
 
 logger = logging.getLogger(__name__)
 
@@ -74,29 +75,32 @@ async def show_wallet(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         "موجودی کیف پول صرفاً برای خرید سرویس VPN در همین ربات قابل استفاده است "
         "و امکان برداشت نقدی ندارد."
     )
+    wallet_line = f"💰 موجودی کیف پول: <b>{format_price_fa(wallet)} تومان</b>"
     if not enabled or percent <= 0:
-        body = (
+        body = rtl(
             f"💰 <b>کد دعوت شما</b>\n\n"
             f"<code>{code}</code>\n\n"
             f"سیستم دعوت فعلاً غیرفعال است.\n"
-            f"موجودی کیف پول: <b>{format_price(wallet)} تومان</b>\n"
-            f"{wallet_note}"
+            f"{wallet_line}\n"
+            f"{wallet_note}\n\n"
+            "برای شارژ کیف پول از دکمه «➕ افزایش موجودی» استفاده کنید."
         )
     else:
-        body = (
+        body = rtl(
             f"💰 <b>کد دعوت شما</b>\n\n"
             f"<code>{code}</code>\n\n"
             f"این کد را به دوستتان بدهید تا هنگام هر خرید وارد کند.\n"
             f"اگر در یک خرید کد شما را بزند، حدود <b>{percent}٪</b> همان خرید "
             f"به کیف پول شما اضافه می‌شود.\n\n"
             f"🎁 با دعوت هر کاربر تازه به ربات هم یک تست هدیه ۵ گیگ می‌گیرید.\n\n"
-            f"موجودی کیف پول: <b>{format_price(wallet)} تومان</b>\n"
-            f"{wallet_note}"
+            f"{wallet_line}\n"
+            f"{wallet_note}\n\n"
+            "برای شارژ کیف پول از دکمه «➕ افزایش موجودی» استفاده کنید."
         )
     await update.message.reply_text(
         body,
         parse_mode="HTML",
-        reply_markup=await user_menu_keyboard(db, user_id),
+        reply_markup=wallet_inline_keyboard(),
     )
 
 

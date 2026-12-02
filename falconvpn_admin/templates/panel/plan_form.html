@@ -93,4 +93,34 @@
     </form>
   </div>
 </div>
+<script>
+  (function () {
+    var cat = document.querySelector('select[name="category"]');
+    var gb = document.querySelector('input[name="data_limit_gb"]');
+    var price = document.querySelector('input[name="price"]');
+    var gbHint = gb ? gb.parentElement.querySelector('.form-hint') : null;
+    var priceHint = price ? price.parentElement.querySelector('.form-hint') : null;
+    if (!cat || !gb) return;
+    function syncFields() {
+      var kind = cat.value;
+      if (kind === 'unlimited' || kind === 'trial') {
+        gb.value = '0';
+        gb.disabled = true;
+        gb.min = '0';
+        if (gbHint) gbHint.textContent = 'برای سرویس نامحدود یا تست، حجم صفر است و در ربات «نامحدود» نمایش داده می‌شود.';
+        if (priceHint) priceHint.textContent = kind === 'trial'
+          ? 'سرویس تست رایگان است؛ قیمت را صفر بگذارید.'
+          : 'سرویس نامحدود بر اساس مدت فروخته می‌شود.';
+      } else {
+        gb.disabled = false;
+        gb.min = '1';
+        if (!parseInt(gb.value || '0', 10)) gb.value = '10';
+        if (gbHint) gbHint.textContent = 'حجم پلن حجمی به گیگابایت (باید بزرگ‌تر از صفر باشد).';
+        if (priceHint) priceHint.textContent = 'قیمت این پلن حجمی برای یک دوره.';
+      }
+    }
+    cat.addEventListener('change', syncFields);
+    syncFields();
+  })();
+</script>
 {% endblock %}

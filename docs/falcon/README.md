@@ -13,6 +13,14 @@
 
 ویدیوهای به‌روزشده: [task-05-service-detail.webm](../videos/task-05-service-detail.webm) · [task-06-guide-page.webm](../videos/task-06-guide-page.webm)
 
+## به‌روزرسانی راند سوم (۱۱ آذر ۱۴۰۵)
+
+ده اصلاح ربات (رسید ادمین، دکمه افزایش موجودی در کیف پول، پیام موفقیت جدا، پیام جداگانه حجم/روز، چند QR برای چند کانفیگ، امنیت نام کانفیگ، برچسب QR، چیدمان تراکنش‌ها، RTL و دکمه VPN صفحه راهنما) و تغییرات پنل برای نوع/فیلتر پلن در سند جداگانه آمده است:
+
+➡️ **[گزارش تحویل راند سوم](round-3-delivery.md)** · **[تست ویژوال دستی راند سوم](round-3-manual-visual-test.md)**
+
+ویدیوها: [تسک ۱](../videos/task-01-admin-review.webm) · [تسک ۲](../videos/task-02-wallet-topup-button.webm) · [تسک ۳](../videos/task-03-toggle-success-message.webm) · [تسک ۴](../videos/task-04-volume-days-separate.webm) · [تسک ۵](../videos/task-05-multi-config-qr.webm) · [تسک ۶](../videos/task-06-config-name-security.webm) · [تسک ۷](../videos/task-07-qr-label.webm) · [تسک ۸](../videos/task-08-transactions-ui.webm) · [تسک ۹](../videos/task-09-rtl-alignment.webm) · [تسک ۱۰](../videos/task-10-vpn-deeplink.webm)
+
 ## فهرست تسک‌ها
 
 | # | تسک | ویدیو | گزارش تحویل | تست ویژوال دستی |

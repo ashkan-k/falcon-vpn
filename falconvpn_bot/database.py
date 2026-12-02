@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS orders (
     receipt_note TEXT NULL,
     admin_note TEXT NULL,
     reviewed_at TEXT NULL,
+    reviewed_by INTEGER NULL,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
 
@@ -157,6 +158,7 @@ class Database:
             "quantity": "ALTER TABLE orders ADD COLUMN quantity INTEGER DEFAULT 1",
             "unit_price": "ALTER TABLE orders ADD COLUMN unit_price INTEGER",
             "kind": "ALTER TABLE orders ADD COLUMN kind TEXT DEFAULT 'service'",
+            "reviewed_by": "ALTER TABLE orders ADD COLUMN reviewed_by INTEGER",
         }
         for col, ddl in alters.items():
             if col not in cols:
@@ -836,6 +838,33 @@ class Database:
     async def update_order_status(self, order_id: int, status: str) -> None:
         await self._execute(
             "UPDATE orders SET status = ? WHERE id = ?", (status, order_id)
+        )
+
+    async def claim_order_for_review(self, order_id: int, admin_id: int) -> bool:
+        """قفل اتمیک سفارش برای یک ادمین؛ از تایید/رد دوباره جلوگیری می‌کند."""
+        assert self._conn is not None
+        cur = await self._conn.execute(
+            """
+            UPDATE orders
+            SET reviewed_by = ?, reviewed_at = datetime('now','localtime')
+            WHERE id = ?
+              AND status IN ('pending', 'awaiting_review')
+              AND (reviewed_by IS NULL OR reviewed_by = 0 OR reviewed_by = ?)
+            """,
+            (int(admin_id), int(order_id), int(admin_id)),
+        )
+        await self._conn.commit()
+        return cur.rowcount > 0
+
+    async def release_order_claim(self, order_id: int, admin_id: int) -> None:
+        """اگر عملیات شکست خورد، قفل را آزاد می‌کند تا ادمین دیگری بتواند اقدام کند."""
+        await self._execute(
+            """
+            UPDATE orders
+            SET reviewed_by = NULL, reviewed_at = NULL
+            WHERE id = ? AND reviewed_by = ? AND status IN ('pending', 'awaiting_review')
+            """,
+            (int(order_id), int(admin_id)),
         )
 
     async def update_order_amount(self, order_id: int, amount: int) -> None:

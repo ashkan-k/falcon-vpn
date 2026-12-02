@@ -200,8 +200,8 @@
             <code id="cfg-link">{{ link }}</code>
             <button class="btn" id="copy-btn" type="button">کپی</button>
           </div>
-          <a class="btn primary" href="{{ link }}">افزودن مستقیم به برنامه VPN</a>
-          <div class="hint">اگر لینک باز نشد، از ربات «سرویس های من → بروزرسانی و دریافت لینک جدید» را بزنید.</div>
+          <a class="btn primary" id="add-vpn-btn" href="{{ link }}" data-link="{{ link }}" rel="noopener">افزودن مستقیم به برنامه VPN</a>
+          <div class="hint" id="add-vpn-hint">اگر برنامه VPN نصب باشد، با زدن این دکمه باز می‌شود. در غیر این صورت لینک کپی می‌شود تا دستی Import کنید.</div>
         </div>      </div>
     {% else %}
       <div class="empty">لینک اتصال در حال حاضر از سرور دریافت نشد. چند دقیقه بعد صفحه را دوباره باز کنید یا از ربات «دریافت کانفیگ ها» را بزنید.</div>
@@ -296,23 +296,65 @@
     });
   });
 
+  function copyText(text) {
+    var done = function () {
+      var toast = document.getElementById('toast');
+      if (!toast) return;
+      toast.classList.add('show');
+      setTimeout(function () { toast.classList.remove('show'); }, 2200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function () {});
+    } else {
+      var area = document.createElement('textarea');
+      area.value = text; document.body.appendChild(area); area.select();
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      document.body.removeChild(area);
+    }
+  }
+
   var copyBtn = document.getElementById('copy-btn');
   if (copyBtn) {
     copyBtn.addEventListener('click', function () {
-      var text = document.getElementById('cfg-link').textContent.trim();
-      var done = function () {
-        var toast = document.getElementById('toast');
-        toast.classList.add('show');
-        setTimeout(function () { toast.classList.remove('show'); }, 1600);
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done).catch(function () {});
-      } else {
-        var area = document.createElement('textarea');
-        area.value = text; document.body.appendChild(area); area.select();
-        try { document.execCommand('copy'); done(); } catch (e) {}
-        document.body.removeChild(area);
+      copyText((document.getElementById('cfg-link').textContent || '').trim());
+    });
+  }
+
+  // دکمه «افزودن مستقیم»: در مرورگر داخلی تلگرام/اینستاگرام، اسکیم vless://
+  // اجازه اجرا ندارد و فقط صفحه را رفرش می‌کند. اینجا به‌جای ناوبری، لینک
+  // را کپی می‌کنیم و راهنمای Import نشان می‌دهیم؛ در مرورگر عادی هم تلاش
+  // می‌کنیم برنامه را باز کنیم و اگر باز نشد، fallback کپی اجرا می‌شود.
+  var addBtn = document.getElementById('add-vpn-btn');
+  if (addBtn) {
+    addBtn.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      var link = addBtn.getAttribute('data-link') || '';
+      var hint = document.getElementById('add-vpn-hint');
+      if (!link) return;
+      var ua = navigator.userAgent || '';
+      var inApp = /Telegram|Instagram|FBAN|FBAV|Line\//i.test(ua);
+      if (inApp) {
+        copyText(link);
+        if (hint) hint.textContent = 'مرورگر داخلی تلگرام اجازهٔ باز کردن برنامه VPN را نمی‌دهد؛ لینک کپی شد. برنامه VPN را باز کنید و Import from clipboard را بزنید.';
+        return;
       }
+      // تلاش برای باز کردن برنامه با window.open به جای window.location.href
+      // برای جلوگیری از رفرش صفحه
+      var opened = false;
+      try {
+        var child = window.open(link, '_blank');
+        if (child) {
+          opened = true;
+        }
+      } catch (e) {
+        opened = false;
+      }
+      setTimeout(function () {
+        if (!opened || document.visibilityState === 'visible') {
+          copyText(link);
+          if (hint) hint.textContent = 'برنامه VPN باز نشد؛ لینک کپی شد. در برنامه VPN گزینهٔ Import from clipboard را بزنید.';
+        }
+      }, 1200);
     });
   }
 </script>

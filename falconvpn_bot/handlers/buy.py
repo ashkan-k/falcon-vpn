@@ -365,6 +365,7 @@ async def _ask_config_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         "🏷 <b>نام کانفیگ</b>\n\n"
         "یک نام انگلیسی برای کانفیگ بنویسید (۲ تا ۲۰ حرف، فقط a-z).\n"
         "مثال: <code>ashkan</code>\n\n"
+        "⚠️ نامی که قبلاً برای شما ساخته شده، دوباره پذیرفته نمی‌شود.\n\n"
         "یا دکمه «🎲 نام تصادفی» را بزنید."
     )
     if update.callback_query:
@@ -397,7 +398,38 @@ async def handle_quantity_text(update: Update, context: ContextTypes.DEFAULT_TYP
     await _ask_config_name(update, context)
 
 
+async def _first_taken_config_name(
+    context: ContextTypes.DEFAULT_TYPE, user_id: int, name: str
+) -> str | None:
+    """اگر نام درخواستی (یا نسخه‌های شماره‌دار آن) قبلاً ساخته شده باشد، آن را برمی‌گرداند."""
+    marzban = (context.bot_data or {}).get("marzban")
+    if not marzban:
+        return None
+    quantity = max(1, int(context.user_data.get("quantity") or 1))
+    candidates = [name] + [f"{name}{index + 1}" for index in range(1, quantity)]
+    for candidate in candidates:
+        username = f"falcon_{user_id}_{candidate}"
+        try:
+            existing = await marzban.get_user(username)
+        except Exception:
+            logger.warning("بررسی تکراری بودن نام %s ناموفق بود", username, exc_info=True)
+            continue
+        if existing:
+            return username
+    return None
+
+
 async def handle_config_name_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not context.user_data.get("plan_key"):
+        context.user_data["awaiting_config_name"] = False
+        await update.message.reply_text(
+            "جلسه خرید منقضی شده است. لطفاً دوباره از «🛒 خرید سرویس» شروع کنید.",
+            reply_markup=await user_menu_keyboard(
+                context.bot_data["db"], update.effective_user.id
+            ),
+        )
+        return
+
     name = sanitize_config_name((update.message.text or "").strip())
     if not name:
         await update.message.reply_text(
@@ -405,6 +437,20 @@ async def handle_config_name_text(update: Update, context: ContextTypes.DEFAULT_
             parse_mode="HTML",
         )
         return
+
+    taken = await _first_taken_config_name(
+        context, update.effective_user.id, name
+    )
+    if taken:
+        await update.message.reply_text(
+            "⚠️ <b>این نام قبلاً استفاده شده است</b>\n\n"
+            f"کانفیگ <code>{taken}</code> از قبل برای شما ساخته شده.\n"
+            "یک نام دیگر بفرستید یا «🎲 نام تصادفی» را بزنید.",
+            parse_mode="HTML",
+            reply_markup=config_name_keyboard(),
+        )
+        return
+
     context.user_data["config_name"] = name
     context.user_data["awaiting_config_name"] = False
     await finish_checkout(update, context)
@@ -414,6 +460,12 @@ async def _random_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     query = update.callback_query
     await query.answer("🎲 نام تصادفی انتخاب شد")
     name = random_config_name()
+    for _ in range(5):
+        if not await _first_taken_config_name(
+            context, update.effective_user.id, name
+        ):
+            break
+        name = random_config_name()
     context.user_data["config_name"] = name
     context.user_data["awaiting_config_name"] = False
     await query.message.edit_text(
@@ -440,7 +492,14 @@ async def finish_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     quantity = 1 if is_renew else max(1, int(context.user_data.get("quantity") or 1))
     unit_price = int(plan.get("price") or 0)
     total = unit_price * quantity
-    config_name = (context.user_data.get("config_name") or "").strip() or None
+    raw_name = (context.user_data.get("config_name") or "").strip()
+    config_name = sanitize_config_name(raw_name) if raw_name else None
+    if raw_name and not config_name:
+        await _safe_reply(
+            update,
+            "نام کانفیگ معتبر نیست. فقط حروف انگلیسی ۲ تا ۲۰ حرف مجاز است.",
+        )
+        return
     server = context.user_data.get("checkout_server") or {}
     server_id = int(server["id"]) if server.get("id") is not None else None
     location = (server.get("location") or server.get("name") or "") if server else ""

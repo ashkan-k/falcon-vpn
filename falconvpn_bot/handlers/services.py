@@ -384,7 +384,7 @@ async def service_refresh(update: Update, context: ContextTypes.DEFAULT_TYPE, us
                 [InlineKeyboardButton("🧭 راهنمای اتصال", url=guide_url(username))],
                 [
                     InlineKeyboardButton(
-                        "📥 QR و کانفیگ", callback_data=f"svc:cfg:{username}"
+                        "📥 QR کانفیگ", callback_data=f"svc:cfg:{username}"
                     )
                 ],
                 [
@@ -399,47 +399,55 @@ async def service_refresh(update: Update, context: ContextTypes.DEFAULT_TYPE, us
 
 async def service_toggle(update: Update, context: ContextTypes.DEFAULT_TYPE, username: str) -> None:
     query = update.callback_query
-    await query.answer()
     marzban = context.bot_data["marzban"]
     svc = await marzban.get_user(username)
     if not svc:
+        await query.answer("سرویس پیدا نشد", show_alert=True)
         await query.message.reply_text("❌ سرویس پیدا نشد.")
         return
+
     current = str(svc.get("status") or "")
     if current == "disabled":
         ok = await marzban.set_user_status(username, "active")
-        note = (
-            "✅ سرویس شما دوباره <b>فعال</b> شد.\n"
-            "در برنامه VPN فقط کافی است دکمه اتصال را روشن کنید."
-        )
         toast = "▶️ سرویس فعال شد"
+        action_fa = "فعال"
+        success_line = "سرویس شما دوباره فعال شد. در برنامه VPN دکمه اتصال را روشن کنید."
     else:
         ok = await marzban.set_user_status(username, "disabled")
-        note = (
-            "⏸ سرویس شما <b>موقتاً غیرفعال</b> شد.\n"
-            "تا وقتی خودتان فعالش نکنید، اتصال برقرار نمی‌شود و حجم هم مصرف نمی‌شود.\n"
-            "برای برگشت، همین دکمه «▶️ فعال سازی موقت» را بزنید."
-        )
         toast = "⏸ سرویس غیرفعال شد"
+        action_fa = "غیرفعال موقت"
+        success_line = (
+            "سرویس شما موقتاً غیرفعال شد. تا فعال‌سازی دوباره، اتصال برقرار "
+            "نمی‌شود و حجم مصرف نمی‌شود."
+        )
+
     if not ok:
         await query.answer("تغییر وضعیت ناموفق بود؛ دوباره تلاش کنید", show_alert=True)
+        await query.message.reply_text(
+            "❌ <b>عملیات ناموفق</b>\n\n"
+            f"وضعیت سرویس <code>{username}</code> تغییر نکرد.\n"
+            "چند لحظه بعد دوباره تلاش کنید؛ اگر مشکل ادامه داشت با پشتیبانی تماس بگیرید.",
+            parse_mode="HTML",
+        )
         return
+
     fresh = await marzban.get_user(username) or svc
-    text = await _detail_text(context, update.effective_user.id, fresh)
-    text = text.replace("یکی از گزینه‌های زیر را انتخاب کنید:", "")
-    # نکته بالای پیام همین توضیح را می‌دهد؛ خط تکراری حذف می‌شود
-    text = text.replace(
+    detail = await _detail_text(context, update.effective_user.id, fresh)
+    detail = detail.replace("یکی از گزینه‌های زیر را انتخاب کنید:", "")
+    detail = detail.replace(
         "🔌 اتصال شما در حال حاضر قطع است؛ با «▶️ فعال سازی موقت» دوباره وصل شوید.", ""
     )
-    text = "\n".join(line for line in text.splitlines() if line.strip())
-    text = f"{note}\n\n{text}".rstrip() + "\n\nبرای ادامه از دکمه‌های زیر استفاده کنید 👇"
-    await query.answer(toast)
+    detail = "\n".join(line for line in detail.splitlines() if line.strip())
+    detail = detail.rstrip() + "\n\nبرای ادامه از دکمه‌های زیر استفاده کنید 👇"
     markup = _detail_markup(
         username, str(fresh.get("status") or ""), emphasize_toggle=True
     )
+    await query.answer(toast)
+
+    # ۱) پیام جزئیات همان‌جا ویرایش می‌شود (بدون متن موفقیت تکراری)
     try:
         await query.edit_message_text(
-            text,
+            detail,
             reply_markup=markup,
             parse_mode="HTML",
             disable_web_page_preview=True,
@@ -447,11 +455,21 @@ async def service_toggle(update: Update, context: ContextTypes.DEFAULT_TYPE, use
     except Exception:
         logger.warning("ویرایش پیام سرویس %s ناموفق بود؛ پیام جدید ارسال شد", username)
         await query.message.reply_text(
-            text,
+            detail,
             reply_markup=markup,
             parse_mode="HTML",
             disable_web_page_preview=True,
         )
+
+    # ۲) پیام موفقیت جداگانه و مرتب
+    await query.message.reply_text(
+        f"✅ <b>عملیات موفق</b>\n\n"
+        f"🔌 وضعیت سرویس <code>{username}</code> به <b>{action_fa}</b> تغییر کرد.\n"
+        f"📝 {success_line}\n"
+        f"🕒 زمان: {to_shamsi(datetime.now())}",
+        parse_mode="HTML",
+        disable_web_page_preview=True,
+    )
 
 
 async def _is_trial_service(context: ContextTypes.DEFAULT_TYPE, username: str) -> bool:

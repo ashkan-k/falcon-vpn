@@ -106,12 +106,24 @@ def traffic_bar(used: int, total: int, width: int = 10) -> str:
     return "".join("█" if i < filled else "░" for i in range(width))
 
 
+RLM = "\u200f"  # Right-to-Left Mark
+
+
+def rtl(text: str) -> str:
+    """متن فارسی را با نشانهٔ RTL شروع می‌کند تا کل پاراگراف راست‌چین بماند."""
+    return f"{RLM}{text}" if text else text
+
+
 def ltr_mark(text: str) -> str:
-    """نگه‌داشتن ترتیب چپ‌به‌راست در متن RTL تلگرام (مثلاً تاریخ سپس ساعت)."""
+    """نگه‌داشتن ترتیب عدد/تاریخ در متن RTL بدون جابه‌جا شدن خط.
+
+    قبلاً از LRI/PDI استفاده می‌شد و تلگرام مقدار عددی را به لبهٔ چپ می‌برد.
+    حالا با RLM (نشانهٔ راست‌به‌چپ) همان توالی عددی حفظ می‌شود ولی خط راست‌چین می‌ماند.
+    """
     value = str(text or "").strip()
     if not value or value == "—":
         return value or "—"
-    return f"\u2066{value}\u2069"
+    return f"{RLM}{value}{RLM}"
 
 
 def to_shamsi(dt: datetime | int | float | None) -> str:
@@ -237,7 +249,7 @@ def build_activation_message(
         )
 
     volume = volume_label or f"{data_limit_gb} GB"
-    return (
+    return rtl(
         f"✅ <b>اشتراک شما فعال شد!</b>\n\n"
         f"📦 پلن: <b>{plan_name}</b>\n"
         f"📊 حجم: <b>{volume}</b>\n"

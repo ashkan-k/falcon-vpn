@@ -59,6 +59,7 @@ class Order(models.Model):
     receipt_note = models.TextField(null=True, blank=True)
     admin_note = models.TextField(null=True, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.BigIntegerField(null=True, blank=True, verbose_name="بررسی‌کننده")
     discount_code = models.CharField(max_length=32, null=True, blank=True)
     server_id = models.IntegerField(null=True, blank=True)
     reseller_user_id = models.BigIntegerField(null=True, blank=True)

@@ -169,6 +169,7 @@ class _Context:
     def __init__(self, payload: dict) -> None:
         self.bot_data = {"db": _DB(), "marzban": _Marzban(payload)}
         self.bot = _Bot()
+        self.user_data: dict = {}
 
 
 class ActivateSubscriptionFlowTests(unittest.IsolatedAsyncioTestCase):

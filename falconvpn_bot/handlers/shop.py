@@ -12,7 +12,7 @@ from telegram.ext import ContextTypes
 from config import format_price_fa, to_fa_digits
 from utils.catalog import plan_title, plan_volume_label
 from utils.guide_link import guide_url
-from utils.helpers import build_activation_message, extract_direct_link, user_menu_keyboard
+from utils.helpers import build_activation_message, extract_direct_link, rtl, user_menu_keyboard
 from utils.keyboard import (
     BTN_CANCEL_ORDER,
     admin_order_keyboard,
@@ -242,7 +242,7 @@ async def pay_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             f"📊 حجم: <b>{plan_volume_label(plan)}</b>\n"
             f"👥 تعداد: <b>{to_fa_digits(quantity)}</b>"
         )
-    text = (
+    text = rtl(
         f"{title}\n\n"
         f"{item}\n"
         f"💳 شماره کارت:\n<code>{card['number']}</code>\n\n"
@@ -399,12 +399,14 @@ async def handle_receipt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         else plan.get("name", order["plan_name"])
     )
     await update.message.reply_text(
-        f"✅ رسید شما دریافت شد.\n\n"
-        f"📦 مورد: <b>{title}</b>\n"
-        f"💰 مبلغ: <b>{format_price_fa(order['amount'])} تومان</b>\n"
-        f"🆔 شماره سفارش: <code>{order_id}</code>\n\n"
-        f"⏳ ادمین در حال بررسی رسید شماست.\n"
-        f"پس از تایید، سفارش شما فعال خواهد شد.",
+        rtl(
+            f"✅ رسید شما دریافت شد.\n\n"
+            f"📦 مورد: <b>{title}</b>\n"
+            f"💰 مبلغ: <b>{format_price_fa(order['amount'])} تومان</b>\n"
+            f"🆔 شماره سفارش: <code>{order_id}</code>\n\n"
+            f"⏳ ادمین در حال بررسی رسید شماست.\n"
+            f"پس از تایید، سفارش شما فعال خواهد شد."
+        ),
         parse_mode="HTML",
         reply_markup=await user_menu_keyboard(db, user_id),
     )
@@ -462,15 +464,26 @@ async def send_activation_messages(
     text: str,
     reply_markup=None,
     direct_link: str | None = None,
+    link_labels: list[tuple[str, str]] | None = None,
 ) -> None:
-    """ارسال پیام فعال‌سازی: ابتدا QR کد، سپس متن کانفیگ و منو."""
-    if direct_link:
+    """ارسال پیام فعال‌سازی: برای هر کانفیگ یک QR، سپس متن همهٔ لینک‌ها و منو."""
+    qr_items: list[tuple[str, str]] = []
+    if link_labels:
+        qr_items = [(label, link) for label, link in link_labels if link]
+    elif direct_link:
+        qr_items = [("کانفیگ", direct_link)]
+
+    for label, link in qr_items:
         try:
-            png = make_config_qr_png(direct_link)
+            png = make_config_qr_png(link)
+            caption = (
+                f"📱 <b>QR کد {html_mod.escape(label)}</b>\n"
+                "با اسکنر برنامه VPN اسکن کنید."
+            )
             await bot.send_photo(
                 chat_id=chat_id,
                 photo=InputFile(BytesIO(png), filename="falcon-config-qr.png"),
-                caption="📱 <b>QR کد کانفیگ</b>\nبا اسکنر برنامه VPN اسکن کنید.",
+                caption=caption,
                 parse_mode="HTML",
             )
         except Exception as exc:
@@ -505,14 +518,15 @@ async def activate_topup(
     )
     await db.update_order_status(order_id, "paid")
     await db.update_order_payments_status(order_id, "paid")
+    from utils.helpers import ltr_mark
     try:
         await context.bot.send_message(
             chat_id=user_id,
-            text=(
+            text=rtl(
                 f"✅ <b>موجودی شما افزایش یافت</b>\n\n"
                 f"💰 مبلغ: <b>{format_price_fa(amount)} تومان</b>\n"
                 f"👛 موجودی جدید: <b>{format_price_fa(await db.get_wallet(user_id))} تومان</b>\n"
-                f"🆔 سفارش: <code>{order_id}</code>"
+                f"🆔 سفارش: <code>{ltr_mark(order_id)}</code>"
             ),
             parse_mode="HTML",
             reply_markup=await user_menu_keyboard(db, user_id),
@@ -650,7 +664,7 @@ async def activate_subscription(
                 f"🧾 <b>شماره پیگیری سفارش:</b> <code>{invoice}</code>\n"
                 f"<i>این کد را برای پیگیری تمدید یا پشتیبانی نگه دارید.</i>\n"
             )
-        text = (
+        text = rtl(
             f"✅ <b>اشتراک شما تمدید شد!</b>\n\n"
             f"📦 پلن: <b>{plan_title(plan)}</b>\n"
             f"📊 حجم: <b>{volume}</b>\n"
@@ -669,8 +683,9 @@ async def activate_subscription(
         )
         return True
 
-    if len(created) == 1 and links:
-        username, link = links[0]
+    if len(created) == 1:
+        username = created[0][0]
+        link = links[0][1] if links else None
         text = build_activation_message(
             plan_name=plan_title(plan),
             data_limit_gb=plan["data_limit_gb"],
@@ -696,7 +711,7 @@ async def activate_subscription(
             if missing
             else ""
         )
-        text = (
+        text = rtl(
             f"✅ <b>سرویس‌های شما فعال شد!</b>\n\n"
             f"📦 پلن: <b>{plan_title(plan)}</b>\n"
             f"📊 حجم هر کانفیگ: <b>{volume}</b>\n"
@@ -709,8 +724,13 @@ async def activate_subscription(
             f"برای مدیریت و راهنمای اتصال هر کانفیگ، از «🔗 سرویس های من» استفاده کنید.\n\n"
             f"🦅 با تشکر از انتخاب شما — Falcon VPN"
         )
-        first_link = links[0][1] if links else None
-        await send_activation_messages(context.bot, user_id, text, menu, first_link)
+        qr_labels = [
+            (f"کانفیگ {to_fa_digits(index)} — {username}", link)
+            for index, (username, link) in enumerate(links, start=1)
+        ]
+        await send_activation_messages(
+            context.bot, user_id, text, menu, link_labels=qr_labels
+        )
 
     if is_trial_plan(plan):
         try:

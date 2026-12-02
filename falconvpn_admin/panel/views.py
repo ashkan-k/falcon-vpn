@@ -146,6 +146,22 @@ def _telegram_send(chat_id: int, text: str) -> bool:
         return False
 
 
+def _notify_admins_order_reviewed(order: Order, actor: str, action_fa: str) -> None:
+    """به بقیه ادمین‌های تلگرام اطلاع می‌دهد سفارش از صف بررسی خارج شد."""
+    ids = list(getattr(settings, "NOTIFY_IDS", []) or [])
+    if not ids:
+        return
+    text = (
+        f"🔔 <b>سفارش #{order.id} {action_fa}</b>\n\n"
+        f"👤 ادمین پنل: <b>{actor}</b>\n"
+        f"👥 کاربر: <code>{order.user_id}</code>\n"
+        f"📦 مورد: {order.plan_display}\n\n"
+        "این سفارش از صف بررسی خارج شد؛ نیازی به اقدام دوباره نیست."
+    )
+    for admin_id in ids:
+        _telegram_send(int(admin_id), text)
+
+
 def _telegram_send_photo(chat_id: int, photo_bytes: bytes, caption: str = "") -> bool:
     token = settings.BOT_TOKEN
     if not token or not photo_bytes:
@@ -708,6 +724,13 @@ def order_accounting_toggle(request, order_id: int):
 @require_POST
 def order_mark_paid(request, order_id: int):
     order = get_object_or_404(Order, id=order_id)
+    if order.status not in {"pending", "awaiting_review"}:
+        messages.info(
+            request,
+            f"سفارش #{order_id} قبلاً بررسی شده است (وضعیت: {order.get_status_display()}). "
+            "تایید دوباره انجام نشد.",
+        )
+        return redirect("panel:order_detail", order_id=order_id)
     note = (request.POST.get("admin_note") or "").strip()
     if note:
         order.admin_note = note
@@ -722,6 +745,9 @@ def order_mark_paid(request, order_id: int):
         Payment.objects.filter(order_id=order_id).update(status="paid")
         log_action(request.user.get_username(), "approve", str(order_id), "topup")
         messages.success(request, f"سفارش #{order_id} تایید و کیف پول کاربر شارژ شد.")
+        _notify_admins_order_reviewed(
+            order, request.user.get_username(), "تایید شد (شارژ کیف پول)"
+        )
         next_url = request.POST.get("next") or ""
         if next_url.startswith("/"):
             return redirect(next_url)
@@ -790,6 +816,7 @@ def order_mark_paid(request, order_id: int):
         f"سفارش #{order_id} تایید شد"
         + (f" و اکانت {marzban_username} فعال شد." if marzban_username else "."),
     )
+    _notify_admins_order_reviewed(order, request.user.get_username(), "تایید شد")
     next_url = request.POST.get("next") or ""
     if next_url.startswith("/"):
         return redirect(next_url)
@@ -800,6 +827,13 @@ def order_mark_paid(request, order_id: int):
 @require_POST
 def order_reject(request, order_id: int):
     order = get_object_or_404(Order, id=order_id)
+    if order.status not in {"pending", "awaiting_review"}:
+        messages.info(
+            request,
+            f"سفارش #{order_id} قبلاً بررسی شده است (وضعیت: {order.get_status_display()}). "
+            "رد دوباره انجام نشد.",
+        )
+        return redirect("panel:order_detail", order_id=order_id)
     order.status = "failed"
     order.reviewed_at = timezone.now()
     note = (request.POST.get("admin_note") or "").strip()
@@ -816,6 +850,7 @@ def order_reject(request, order_id: int):
     )
     log_action(request.user.get_username(), "reject", str(order_id), reason)
     messages.warning(request, f"سفارش #{order_id} رد شد و به کاربر اطلاع داده شد.")
+    _notify_admins_order_reviewed(order, request.user.get_username(), "رد شد")
     next_url = request.POST.get("next") or ""
     if next_url.startswith("/"):
         return redirect(next_url)

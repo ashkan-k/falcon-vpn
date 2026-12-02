@@ -244,11 +244,13 @@ async function poll(){
 }
 
 async function act(url, body){
-  if(busy) return; busy = true;
+  if(busy) return {}; busy = true;
   try{
-    await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+    const r = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+    const data = await r.json().catch(()=>({}));
     await poll();
     if(url.includes('reset')) { lastId = 0; screen.innerHTML=''; }
+    return data || {};
   }finally{ busy = false; }
 }
 
@@ -267,14 +269,26 @@ async function runFlow(name){
     buy: [['start',{}],['send',{text:'🛒 خرید سرویس'}],['callback',{data:'buy:cat:volume'}],['callback',{data:'buy:mon:volume:1'}],['callback',{data:'buy:plan:vol_50_1'}],['callback',{data:'buy:qty:2'}],['send',{text:'ashkan'}],['callback',{data:'pay:card'}]],
     menu: [['start',{}],['send',{text:'📞 پشتیبانی'}],['send',{text:'ℹ️ راهنما'}]],
     services: [['start',{}],['send',{text:'🎁 تست رایگان ۵۰۰ مگ'}],['send',{text:'🔗 سرویس های من'}],['callback',{data:'svc:open:falcon_704512309_trial'}],['callback',{data:'svc:vol:falcon_704512309_trial'}],['callback',{data:'svc:days:falcon_704512309_trial'}],['callback',{data:'svc:cfg:falcon_704512309_trial'}],['callback',{data:'svc:toggle:falcon_704512309_trial'}]],
-    guide: [['start',{}],['send',{text:'🎁 تست رایگان ۵۰۰ مگ'}],['send',{text:'🔗 سرویس های من'}],['callback',{data:'svc:open:falcon_704512309_trial'}],['callback',{data:'svc:guide:falcon_704512309_trial'}]]
+    guide: [['start',{}],['send',{text:'🎁 تست رایگان ۵۰۰ مگ'}],['send',{text:'🔗 سرویس های من'}],['callback',{data:'svc:open:falcon_704512309_trial'}],['callback',{data:'svc:guide:falcon_704512309_trial'}]],
+    wallet: [['start',{}],['send',{text:'💰 کیف پول و دعوت'}]],
+    transactions: [['start',{}],['wallet',{delta:50000,kind:'topup',description:'شارژ آزمایشی کیف پول'}],['wallet',{delta:-20000,kind:'purchase',description:'خرید سرویس ۵ گیگ'}],['callback',{data:'dash:tx'}]],
+    rtl: [['start',{}],['send',{text:'📊 داشبورد من'}]],
+    volume_days: [['start',{}],['send',{text:'🎁 تست رایگان ۵۰۰ مگ'}],['send',{text:'🔗 سرویس های من'}],['callback',{data:'svc:open:falcon_704512309_trial'}],['callback',{data:'svc:vol:falcon_704512309_trial'}],['callback',{data:'svc:days:falcon_704512309_trial'}]],
+    toggle: [['start',{}],['send',{text:'🎁 تست رایگان ۵۰۰ مگ'}],['send',{text:'🔗 سرویس های من'}],['callback',{data:'svc:open:falcon_704512309_trial'}],['callback',{data:'svc:toggle:falcon_704512309_trial'}],['callback',{data:'svc:toggle:falcon_704512309_trial'}]],
+    qr_label: [['start',{}],['send',{text:'🎁 تست رایگان ۵۰۰ مگ'}],['send',{text:'🔗 سرویس های من'}],['callback',{data:'svc:open:falcon_704512309_trial'}],['callback',{data:'svc:refresh:falcon_704512309_trial'}]],
+    multiconfig: [['start',{}],['create_order',{user_id:704512309,plan_name:'plan_5g',amount:90000,quantity:2,config_name:'ashkan',unit_price:45000}],['activate',{order_id:'$order_id'}]],
+    secure_name: [['start',{}],['create_order',{user_id:704512309,plan_name:'plan_5g',amount:45000,quantity:1,config_name:'ashkan'}],['activate',{order_id:'$order_id'}],['userdata',{data:{plan_key:'plan_5g',quantity:1,awaiting_config_name:true}}],['send',{text:'ashkan'}],['send',{text:'Bad Name!;drop'}],['send',{text:'trial'}]],
+    admin: [['start',{}],['user',{id:704512309,username:'ashkan_m',first_name:'اشکان'}],['create_order',{user_id:704512309,plan_name:'plan_5g',amount:35000,payment_method:'card'}],['user',{id:999000111,username:'admin_one',first_name:'ادمین یک'}],['callback',{data:'approve:$order_id'}],['callback',{data:'approve:$order_id'}],['create_order',{user_id:704512309,plan_name:'plan_5g',amount:35000,payment_method:'card'}],['callback',{data:'reject:$order_id'}],['callback',{data:'reject:$order_id'}]]
   };
   const steps = flows[name];
   if(!steps) return;
   await act('/api/reset',{});
   screen.innerHTML=''; lastId=0;
+  const vars = {};
   for(const [kind, payload] of steps){
-    await act('/api/'+kind, payload);
+    const raw = JSON.stringify(payload||{}).replace(/\$(\w+)/g, (m,k)=> (vars[k]!==undefined ? vars[k] : m));
+    const data = await act('/api/'+kind, JSON.parse(raw));
+    Object.assign(vars, data||{});
     await new Promise(r=>setTimeout(r, 1100));
   }
   const url = document.querySelector('[data-url^="http://127.0.0.1:8010/s/"]');
