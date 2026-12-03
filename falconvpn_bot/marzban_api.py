@@ -267,6 +267,51 @@ class MarzbanAPI:
             logger.error("خطا در تغییر کاربر Marzban: %s", exc)
             return None
 
+    async def extend_user(
+        self,
+        username: str,
+        add_gb: int = 0,
+        add_days: int = 0,
+    ) -> Optional[dict]:
+        """افزودن حجم/مدت به همان کانفیگ بدون ریست مصرف.
+
+        اگر سرویس منقضی شده باشد و فقط حجم اضافه شود، همچنان منقضی می‌ماند؛
+        برای همین در حالت منقضی حداقل چند روز فرصت استفاده اضافه می‌کنیم.
+        """
+        existing = await self.get_user(username)
+        if not existing:
+            logger.error("extend_user: کاربر %s پیدا نشد", username)
+            return None
+
+        now = int(datetime.now().timestamp())
+        current_expire = int(existing.get("expire") or 0)
+        expired = current_expire <= now
+        base = current_expire if current_expire > now else now
+        extra_days = max(0, int(add_days))
+        if expired and extra_days == 0:
+            extra_days = 30
+        current_limit = int(existing.get("data_limit") or 0)
+        limit = current_limit + max(0, int(add_gb)) * 1024 * 1024 * 1024
+
+        payload = {
+            "expire": base + extra_days * 86400,
+            "data_limit": limit,
+            "status": "active",
+        }
+        try:
+            resp = await self._request("PUT", f"/api/user/{username}", json=payload)
+            if resp.status_code != 200:
+                logger.error(
+                    "extend_user ناموفق: status=%s body=%s",
+                    resp.status_code,
+                    resp.text,
+                )
+                return None
+        except Exception as exc:
+            logger.error("خطا در extend_user: %s", exc)
+            return None
+        return await self.get_user(username)
+
     async def renew_user(
         self,
         username: str,

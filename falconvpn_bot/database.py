@@ -78,17 +78,17 @@ CREATE TABLE IF NOT EXISTS bot_settings (
 DEFAULT_PLANS = [
     # data_limit_gb=0 برای آزمایشی؛ حجم واقعی ۵۰۰MB در utils.plans_meta اعمال می‌شود
     ("plan_trial_500m", "تست رایگان ۵۰۰ مگابایت", 0, 3, 0, "🎁", 0),
-    ("plan_5g", "۵ گیگابایت — ۱ ماهه", 5, 30, 45_000, "🌱", 1),
-    ("plan_10g", "۱۰ گیگابایت — ۱ ماهه", 10, 30, 85_000, "⚡", 2),
-    ("plan_15g", "۱۵ گیگابایت — ۱ ماهه", 15, 30, 105_000, "🚀", 3),
-    ("plan_20g", "۲۰ گیگابایت — ۱ ماهه", 20, 30, 140_000, "🔥", 4),
-    ("plan_30g", "۳۰ گیگابایت — ۱ ماهه", 30, 30, 210_000, "💎", 5),
-    ("plan_40g", "۴۰ گیگابایت — ۱ ماهه", 40, 30, 270_000, "🎯", 6),
-    ("plan_50g", "۵۰ گیگابایت — ۱ ماهه", 50, 30, 325_000, "⭐", 7),
-    ("plan_75g", "۷۵ گیگابایت — ۱ ماهه", 75, 30, 475_000, "🚀", 8),
-    ("plan_100g", "۱۰۰ گیگابایت — ۱ ماهه", 100, 30, 600_000, "👑", 9),
-    ("plan_150g", "۱۵۰ گیگابایت — ۱ ماهه", 150, 30, 850_000, "💠", 10),
-    ("plan_200g", "۲۰۰ گیگابایت — ۱ ماهه", 200, 30, 1_100_000, "🏆", 11),
+    ("plan_5g", "۵ گیگابایت — ۱ ماهه", 5, 30, 15_000, "🌱", 1),
+    ("plan_10g", "۱۰ گیگابایت — ۱ ماهه", 10, 30, 30_000, "⚡", 2),
+    ("plan_15g", "۱۵ گیگابایت — ۱ ماهه", 15, 30, 45_000, "🚀", 3),
+    ("plan_20g", "۲۰ گیگابایت — ۱ ماهه", 20, 30, 60_000, "🔥", 4),
+    ("plan_30g", "۳۰ گیگابایت — ۱ ماهه", 30, 30, 90_000, "💎", 5),
+    ("plan_40g", "۴۰ گیگابایت — ۱ ماهه", 40, 30, 120_000, "🎯", 6),
+    ("plan_50g", "۵۰ گیگابایت — ۱ ماهه", 50, 30, 150_000, "⭐", 7),
+    ("plan_75g", "۷۵ گیگابایت — ۱ ماهه", 75, 30, 225_000, "🚀", 8),
+    ("plan_100g", "۱۰۰ گیگابایت — ۱ ماهه", 100, 30, 300_000, "👑", 9),
+    ("plan_150g", "۱۵۰ گیگابایت — ۱ ماهه", 150, 30, 450_000, "💠", 10),
+    ("plan_200g", "۲۰۰ گیگابایت — ۱ ماهه", 200, 30, 600_000, "🏆", 11),
 ]
 
 # کلیدها و مقادیر پیش‌فرض تنظیمات ربات
@@ -118,6 +118,8 @@ DEFAULT_SETTINGS: dict[str, str] = {
     "wp_sync_secret": "",
     "referral_enabled": "1",
     "referral_percent": "10",
+    "guide_button_enabled": "0",
+    "volume_price_per_gb": "3000",
 }
 
 
@@ -159,6 +161,8 @@ class Database:
             "unit_price": "ALTER TABLE orders ADD COLUMN unit_price INTEGER",
             "kind": "ALTER TABLE orders ADD COLUMN kind TEXT DEFAULT 'service'",
             "reviewed_by": "ALTER TABLE orders ADD COLUMN reviewed_by INTEGER",
+            "extra_gb": "ALTER TABLE orders ADD COLUMN extra_gb INTEGER DEFAULT 0",
+            "config_names": "ALTER TABLE orders ADD COLUMN config_names TEXT",
         }
         for col, ddl in alters.items():
             if col not in cols:
@@ -321,6 +325,36 @@ class Database:
         await self._execute(
             "UPDATE plans SET bot_only = 1, category = 'trial' WHERE id = 'plan_trial_500m'"
         )
+        await self._apply_volume_pricing_once()
+
+    async def _apply_volume_pricing_once(self) -> None:
+        """یک‌بار همهٔ پلن‌های حجمی را روی قیمت تنظیم‌شده (پیش‌فرض ۳٬۰۰۰ تومان/گیگ) تنظیم می‌کند.
+
+        قیمت از تنظیم volume_price_per_gb خوانده می‌شود؛ اگر پرچم روی این قیمت اعمال شده باشد، دوباره اعمال نمی‌شود.
+        """
+        try:
+            per_gb = int(await self.get_setting("volume_price_per_gb", "") or 3000)
+        except Exception:
+            per_gb = 3000
+        flag = f"volume_pricing_applied_{per_gb}"
+        try:
+            applied = await self.get_setting(flag, "")
+        except Exception:
+            applied = ""
+        if str(applied).strip() == "1":
+            return
+        try:
+            await self._execute(
+                """
+                UPDATE plans
+                   SET price = data_limit_gb * ?
+                 WHERE category = 'volume' AND data_limit_gb > 0
+                """,
+                (per_gb,),
+            )
+            await self.set_setting(flag, "1")
+        except Exception:
+            logger.warning("اعمال قیمت حجمی %s تومان/گیگ ناموفق بود", per_gb, exc_info=True)
 
     async def _seed_default_settings(self) -> None:
         """فقط کلیدهای گم‌شده را از پیش‌فرض پر می‌کند (مقادیر موجود را عوض نمی‌کند)."""
@@ -803,15 +837,18 @@ class Database:
         quantity: int = 1,
         unit_price: int | None = None,
         kind: str = "service",
+        extra_gb: int = 0,
+        config_names: str | None = None,
     ) -> int:
         return await self._execute(
             """
             INSERT INTO orders (
                 user_id, plan_name, amount, payment_method, status,
                 discount_code, server_id, reseller_user_id, config_name,
-                referral_user_id, renew_username, quantity, unit_price, kind
+                referral_user_id, renew_username, quantity, unit_price, kind,
+                extra_gb, config_names
             )
-            VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 user_id,
@@ -827,6 +864,8 @@ class Database:
                 max(1, int(quantity or 1)),
                 int(unit_price if unit_price is not None else amount),
                 kind or "service",
+                max(0, int(extra_gb or 0)),
+                config_names,
             ),
         )
 

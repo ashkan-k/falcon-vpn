@@ -1,7 +1,9 @@
 """فرآیند خرید سرویس: حجمی/نامحدود → مدت → حجم → تعداد → نام → پرداخت."""
 from __future__ import annotations
 
+import json
 import logging
+import re
 
 from telegram import Update
 from telegram.ext import ContextTypes
@@ -46,6 +48,7 @@ STATE_KEYS = (
     "quantity",
     "unit_price",
     "config_name",
+    "config_names",
     "renew_username",
     "order_id",
 )
@@ -246,6 +249,7 @@ async def _pick_plan(
     context.user_data["unit_price"] = int(plan["price"])
     context.user_data["quantity"] = 1
     context.user_data.pop("config_name", None)
+    context.user_data.pop("config_names", None)
 
     servers = await db.list_servers()
     if len(servers) > 1:
@@ -361,13 +365,27 @@ async def _pick_quantity(
 
 async def _ask_config_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data["awaiting_config_name"] = True
-    text = (
-        "🏷 <b>نام کانفیگ</b>\n\n"
-        "یک نام انگلیسی برای کانفیگ بنویسید (۲ تا ۲۰ حرف، فقط a-z).\n"
-        "مثال: <code>ashkan</code>\n\n"
-        "⚠️ نامی که قبلاً برای شما ساخته شده، دوباره پذیرفته نمی‌شود.\n\n"
-        "یا دکمه «🎲 نام تصادفی» را بزنید."
-    )
+    context.user_data.pop("config_names", None)
+    quantity = max(1, int(context.user_data.get("quantity") or 1))
+    if quantity > 1:
+        text = (
+            f"🏷 <b>نام کانفیگ‌ها</b>\n\n"
+            f"شما <b>{to_fa_digits(quantity)}</b> سرویس می‌خواهید. یکی از دو روش را بفرستید:\n\n"
+            f"۱) یک <b>نام پایه</b> (مثال: <code>ashkan</code>) → نام کانفیگ‌ها "
+            f"<code>ashkan</code>، <code>ashkan2</code> … <code>ashkan{to_fa_digits(quantity)}</code> می‌شود.\n"
+            f"۲) <b>{to_fa_digits(quantity)} نام جداگانه</b>، هر خط یا با کاما "
+            f"(مثال: <code>ali, reza, sara</code>).\n\n"
+            "هر نام باید ۲ تا ۲۰ حرف انگلیسی (a-z) باشد.\n\n"
+            "یا دکمه «🎲 نام تصادفی» را بزنید."
+        )
+    else:
+        text = (
+            "🏷 <b>نام کانفیگ</b>\n\n"
+            "یک نام انگلیسی برای کانفیگ بنویسید (۲ تا ۲۰ حرف، فقط a-z).\n"
+            "مثال: <code>ashkan</code>\n\n"
+            "⚠️ نامی که قبلاً برای شما ساخته شده، دوباره پذیرفته نمی‌شود.\n\n"
+            "یا دکمه «🎲 نام تصادفی» را بزنید."
+        )
     if update.callback_query:
         await update.callback_query.message.edit_text(
             text, reply_markup=config_name_keyboard(), parse_mode="HTML"
@@ -399,61 +417,115 @@ async def handle_quantity_text(update: Update, context: ContextTypes.DEFAULT_TYP
 
 
 async def _first_taken_config_name(
-    context: ContextTypes.DEFAULT_TYPE, user_id: int, name: str
+    context: ContextTypes.DEFAULT_TYPE,
+    user_id: int,
+    names: str | list[str],
+    *,
+    expand_suffixes: bool = True,
 ) -> str | None:
-    """اگر نام درخواستی (یا نسخه‌های شماره‌دار آن) قبلاً ساخته شده باشد، آن را برمی‌گرداند."""
+    """اگر هر یک از نام‌های درخواستی قبلاً ساخته شده باشد، یوزرنیم آن را برمی‌گرداند."""
     marzban = (context.bot_data or {}).get("marzban")
     if not marzban:
         return None
+    if isinstance(names, str):
+        names = [names]
     quantity = max(1, int(context.user_data.get("quantity") or 1))
-    candidates = [name] + [f"{name}{index + 1}" for index in range(1, quantity)]
-    for candidate in candidates:
+    candidates: list[str] = []
+    for name in names:
+        candidates.append(name)
+        if expand_suffixes and len(names) == 1 and quantity > 1:
+            candidates.extend(f"{name}{index + 1}" for index in range(1, quantity))
+    # نام‌های تکراری را یک‌بار بررسی کن
+    for candidate in dict.fromkeys(candidates):
         username = f"falcon_{user_id}_{candidate}"
         try:
             existing = await marzban.get_user(username)
         except Exception:
             logger.warning("بررسی تکراری بودن نام %s ناموفق بود", username, exc_info=True)
+            # اگر Marzban در دسترس نبود، خطا را نمی‌دهیم — به جلو ادامه می‌دهیم
             continue
         if existing:
             return username
     return None
 
 
+def _parse_config_names(raw: str, quantity: int) -> tuple[list[str] | None, str | None]:
+    """خروجی: (نام‌های معتبر، پیام خطا).
+
+    سیاست: برای تعداد بیشتر از یک، کاربر می‌تواند یک نام پایه بفرستد
+    (نام‌ها پایه، پایه۲، … می‌شوند) یا دقیقاً به تعداد سرویس‌ها نام جدا بفرستد.
+    """
+    tokens = [t for t in re.split(r"[\s,،;]+", (raw or "").strip()) if t]
+    if not tokens:
+        return None, "نام کانفیگ خالی است."
+    if quantity > 1 and len(tokens) not in {1, quantity}:
+        return (
+            None,
+            f"یا یک نام پایه بفرستید یا دقیقاً {to_fa_digits(quantity)} نام جداگانه "
+            f"(هر خط یا با کاما). تعداد نام‌های دریافتی: {to_fa_digits(len(tokens))}",
+        )
+    names: list[str] = []
+    for token in tokens:
+        cleaned = sanitize_config_name(token)
+        if not cleaned:
+            return (
+                None,
+                f"نام «{token}» معتبر نیست. فقط حروف انگلیسی a-z و ۲ تا ۲۰ حرف مجاز است.",
+            )
+        names.append(cleaned)
+    if len(set(names)) != len(names):
+        return None, "نام‌ها باید با هم متفاوت باشند."
+    return names, None
+
+
 async def handle_config_name_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not context.user_data.get("plan_key"):
+    try:
+        if not context.user_data.get("plan_key"):
+            context.user_data["awaiting_config_name"] = False
+            await update.message.reply_text(
+                "جلسه خرید منقضی شده است. لطفاً دوباره از «🛒 خرید سرویس» شروع کنید.",
+                reply_markup=await user_menu_keyboard(
+                    context.bot_data["db"], update.effective_user.id
+                ),
+            )
+            return
+
+        quantity = max(1, int(context.user_data.get("quantity") or 1))
+        names, error = _parse_config_names(update.message.text or "", quantity)
+        if not names:
+            await update.message.reply_text(
+                f"⚠️ {error}\n\nمثال: <code>ashkan</code>",
+                parse_mode="HTML",
+                reply_markup=config_name_keyboard(),
+            )
+            return
+
+        taken = await _first_taken_config_name(
+            context,
+            update.effective_user.id,
+            names,
+            expand_suffixes=len(names) == 1,
+        )
+        if taken:
+            await update.message.reply_text(
+                "⚠️ <b>این نام قبلاً استفاده شده است</b>\n\n"
+                f"کانفیگ <code>{taken}</code> از قبل برای شما ساخته شده.\n"
+                "یک نام دیگر بفرستید یا «🎲 نام تصادفی» را بزنید.",
+                parse_mode="HTML",
+                reply_markup=config_name_keyboard(),
+            )
+            return
+
+        context.user_data["config_names"] = names
+        context.user_data["config_name"] = names[0]
         context.user_data["awaiting_config_name"] = False
+        await finish_checkout(update, context)
+    except Exception as exc:
+        logger.exception("خطا در handle_config_name_text: %s", exc)
         await update.message.reply_text(
-            "جلسه خرید منقضی شده است. لطفاً دوباره از «🛒 خرید سرویس» شروع کنید.",
-            reply_markup=await user_menu_keyboard(
-                context.bot_data["db"], update.effective_user.id
-            ),
-        )
-        return
-
-    name = sanitize_config_name((update.message.text or "").strip())
-    if not name:
-        await update.message.reply_text(
-            "فقط حروف انگلیسی (۲ تا ۲۰ حرف).\nمثال: <code>ashkan</code>",
-            parse_mode="HTML",
-        )
-        return
-
-    taken = await _first_taken_config_name(
-        context, update.effective_user.id, name
-    )
-    if taken:
-        await update.message.reply_text(
-            "⚠️ <b>این نام قبلاً استفاده شده است</b>\n\n"
-            f"کانفیگ <code>{taken}</code> از قبل برای شما ساخته شده.\n"
-            "یک نام دیگر بفرستید یا «🎲 نام تصادفی» را بزنید.",
-            parse_mode="HTML",
+            "⚠️ یک خطای موقت رخ داد. لطفاً دوباره تلاش کنید.",
             reply_markup=config_name_keyboard(),
         )
-        return
-
-    context.user_data["config_name"] = name
-    context.user_data["awaiting_config_name"] = False
-    await finish_checkout(update, context)
 
 
 async def _random_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -462,14 +534,21 @@ async def _random_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     name = random_config_name()
     for _ in range(5):
         if not await _first_taken_config_name(
-            context, update.effective_user.id, name
+            context, update.effective_user.id, [name], expand_suffixes=True
         ):
             break
         name = random_config_name()
+    quantity = max(1, int(context.user_data.get("quantity") or 1))
+    context.user_data["config_names"] = [name]
     context.user_data["config_name"] = name
     context.user_data["awaiting_config_name"] = False
+    suffix_note = (
+        f"نام‌ها: <code>{name}</code>، <code>{name}2</code> … <code>{name}{quantity}</code>"
+        if quantity > 1
+        else f"نام کانفیگ: <code>{name}</code>"
+    )
     await query.message.edit_text(
-        f"🎲 نام کانفیگ: <code>{name}</code>\n\nدر حال ساخت فاکتور…",
+        f"🎲 {suffix_note}\n\nدر حال ساخت فاکتور…",
         parse_mode="HTML",
     )
     await finish_checkout(update, context)
@@ -492,14 +571,25 @@ async def finish_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     quantity = 1 if is_renew else max(1, int(context.user_data.get("quantity") or 1))
     unit_price = int(plan.get("price") or 0)
     total = unit_price * quantity
-    raw_name = (context.user_data.get("config_name") or "").strip()
-    config_name = sanitize_config_name(raw_name) if raw_name else None
-    if raw_name and not config_name:
+    requested_names = context.user_data.get("config_names") or []
+    if not requested_names:
+        raw_single = (context.user_data.get("config_name") or "").strip()
+        requested_names = [raw_single] if raw_single else []
+    config_names: list[str] = []
+    for candidate in requested_names:
+        cleaned = sanitize_config_name(candidate)
+        if cleaned and cleaned not in config_names:
+            config_names.append(cleaned)
+    if requested_names and not config_names:
         await _safe_reply(
             update,
             "نام کانفیگ معتبر نیست. فقط حروف انگلیسی ۲ تا ۲۰ حرف مجاز است.",
         )
         return
+    config_name = config_names[0] if config_names else None
+    # اگر نام پایه تک بود و تعداد بیشتر است، همان سیاست پایه+شماره اعمال می‌شود.
+    stored_names = config_names if len(config_names) > 1 else []
+
     server = context.user_data.get("checkout_server") or {}
     server_id = int(server["id"]) if server.get("id") is not None else None
     location = (server.get("location") or server.get("name") or "") if server else ""
@@ -519,6 +609,9 @@ async def finish_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         renew_username=renew_username,
         quantity=quantity,
         unit_price=unit_price,
+        config_names=(
+            json.dumps(stored_names, ensure_ascii=False) if stored_names else None
+        ),
     )
     context.user_data["order_id"] = order_id
 
@@ -545,13 +638,21 @@ async def finish_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     if is_renew:
         lines.append(f"👤 کانفیگ تمدیدی: <code>{renew_username}</code>")
     else:
-        prefix = f"falcon_{user_id}_{config_name}" if config_name else "خودکار"
-        lines.append(f"🏷 نام کانفیگ: <code>{prefix}</code>")
         lines.append(f"👥 تعداد: <b>{to_fa_digits(quantity)}</b>")
-        if quantity > 1:
-            lines.append(
-                f"<i>نام نهایی هر کانفیگ: {prefix}۱ … {prefix}{to_fa_digits(quantity)}</i>"
+        if len(config_names) > 1:
+            labels = "، ".join(
+                f"<code>falcon_{user_id}_{name}</code>" for name in config_names
             )
+            lines.append(f"🏷 نام کانفیگ‌ها: {labels}")
+        elif config_name:
+            prefix = f"falcon_{user_id}_{config_name}"
+            lines.append(f"🏷 نام کانفیگ: <code>{prefix}</code>")
+            if quantity > 1:
+                lines.append(
+                    f"<i>نام نهایی هر کانفیگ: {prefix}۱ … {prefix}{to_fa_digits(quantity)}</i>"
+                )
+        else:
+            lines.append("🏷 نام کانفیگ: <i>خودکار</i>")
     lines.extend(
         [
             f"💰 قیمت واحد: <b>{format_price_fa(unit_price)} تومان</b>",

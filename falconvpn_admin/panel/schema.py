@@ -24,6 +24,8 @@ ORDERS_OPTIONAL_COLUMNS: dict[str, str] = {
     "unit_price": "ALTER TABLE orders ADD COLUMN unit_price INTEGER",
     "kind": "ALTER TABLE orders ADD COLUMN kind TEXT DEFAULT 'service'",
     "reviewed_by": "ALTER TABLE orders ADD COLUMN reviewed_by INTEGER",
+    "extra_gb": "ALTER TABLE orders ADD COLUMN extra_gb INTEGER DEFAULT 0",
+    "config_names": "ALTER TABLE orders ADD COLUMN config_names TEXT",
 }
 
 

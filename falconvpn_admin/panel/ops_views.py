@@ -43,6 +43,7 @@ from .services import (
     issue_invoice,
     link_message,
     log_action,
+    resolve_order_configs,
 )
 from .plan_volume import format_plan_volume, plan_data_limit_bytes
 from .views import _base_ctx, _telegram_send, _telegram_send_config, staff_required
@@ -416,15 +417,12 @@ def order_refund(request, order_id: int):
 @require_POST
 def order_resend(request, order_id: int):
     order = get_object_or_404(Order, id=order_id)
-    bot_user = BotUser.objects.filter(user_id=order.user_id).first()
-    if not bot_user or not bot_user.marzban_username:
-        messages.error(request, "این سفارش لینک فعال ندارد.")
-        return redirect("panel:order_detail", order_id=order_id)
-    client = client_for()
-    link = pick_direct_link(client.get_user(bot_user.marzban_username) or {})
-    if not link:
-        messages.error(request, "لینک از Marzban خوانده نشد.")
-        return redirect("panel:order_detail", order_id=order_id)
+    server = (
+        VpnServer.objects.filter(id=order.server_id).first()
+        if getattr(order, "server_id", None)
+        else None
+    )
+    client = client_for(server)
     invoice = issue_invoice(order.id)
     plan = Plan.get_dict(order.plan_name) or {
         "id": order.plan_name,
@@ -432,21 +430,39 @@ def order_resend(request, order_id: int):
         "data_limit_gb": "—",
         "days": "—",
     }
-    _telegram_send_config(
-        order.user_id,
-        link_message(
-            plan["name"],
-            plan["data_limit_gb"],
-            plan["days"],
-            bot_user.marzban_username,
+
+    # همهٔ کانفیگ‌های سفارش (با واریانت‌های retry ساخت) را دوباره بفرست
+    entries = resolve_order_configs(order, client) if client.configured else []
+
+    sent = 0
+    for entry in entries:
+        username = entry.get("username") or ""
+        if not username:
+            continue
+        link = pick_direct_link(entry.get("data") or {})
+        if not link:
+            continue
+        _telegram_send_config(
+            order.user_id,
+            link_message(
+                plan["name"],
+                plan["data_limit_gb"],
+                plan["days"],
+                username,
+                link,
+                invoice.number,
+                volume_label=format_plan_volume(plan),
+            ),
             link,
-            invoice.number,
-            volume_label=format_plan_volume(plan),
-        ),
-        link,
-    )
+            qr_label=f"کانفیگ {username}",
+        )
+        sent += 1
+
+    if not sent:
+        messages.error(request, "لینک از Marzban خوانده نشد.")
+        return redirect("panel:order_detail", order_id=order_id)
     log_action(request.user.get_username(), "resend_order", str(order.id))
-    messages.success(request, "لینک، فاکتور و QR ارسال شد.")
+    messages.success(request, f"لینک، فاکتور و QR برای {sent} کانفیگ ارسال شد.")
     return redirect("panel:order_detail", order_id=order_id)
 
 

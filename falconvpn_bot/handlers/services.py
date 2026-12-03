@@ -17,6 +17,7 @@ from utils.helpers import (
     extract_direct_link,
     fmt_gb,
     is_trial_username,
+    rtl,
     to_shamsi,
     traffic_bar,
     user_menu_keyboard,
@@ -24,12 +25,17 @@ from utils.helpers import (
 from utils.keyboard import (
     delete_confirm_keyboard,
     guide_inline_keyboard,
+    payment_inline_keyboard,
     service_detail_keyboard,
     services_list_keyboard,
+    volume_topup_keyboard,
 )
 from utils.qrcode_png import make_config_qr_png
 
 logger = logging.getLogger(__name__)
+
+VOLUME_TOPUP_PRICE_PER_GB = 3_000
+MAX_EXTRA_GB = 500
 
 STATUS_LABELS = {
     "active": "✅ فعال",
@@ -40,7 +46,8 @@ STATUS_LABELS = {
 }
 
 UPGRADE_HINT = (
-    "\nبرای فعال‌سازی مجدد یا افزایش حجم، از «♻️ تمدید سرویس» استفاده کنید."
+    "\nبرای فعال‌سازی مجدد از «♻️ تمدید سرویس» استفاده کنید یا برای افزودن "
+    "فقط حجم به همین سرویس، «➕ افزایش حجم» را بزنید."
 )
 
 
@@ -168,16 +175,34 @@ async def _get_service(context: ContextTypes.DEFAULT_TYPE, username: str) -> dic
     return await context.bot_data["marzban"].get_user(username)
 
 
-def _detail_markup(
-    username: str, status: str, *, emphasize_toggle: bool = False
+async def _guide_setting_enabled(context: ContextTypes.DEFAULT_TYPE) -> bool:
+    """آیا دکمهٔ «راهنمای اتصال» از پنل ادمین فعال شده است؟ (پیش‌فرض: خاموش)"""
+    db = (context.bot_data or {}).get("db")
+    if not db:
+        return False
+    try:
+        value = await db.get_setting("guide_button_enabled", "0")
+    except Exception:
+        return False
+    return str(value).strip().lower() in {"1", "true", "yes", "on"}
+
+
+async def _detail_markup(
+    context: ContextTypes.DEFAULT_TYPE,
+    username: str,
+    status: str,
+    *,
+    emphasize_toggle: bool = False,
 ) -> InlineKeyboardMarkup:
-    """کیبورد صفحه سرویس؛ دکمه شبکه راهنما مستقیم باز می‌شود و برای تست، حذف ندارد."""
+    """کیبورد صفحه سرویس؛ دکمه راهنما فقط وقتی در پنل فعال شده باشد نمایش داده می‌شود."""
+    show_guide = await _guide_setting_enabled(context)
     return service_detail_keyboard(
         username,
         status,
-        guide_url=guide_url(username),
+        guide_url=guide_url(username) if show_guide else None,
         is_trial=is_trial_username(username),
         emphasize_toggle=emphasize_toggle,
+        show_guide=show_guide,
     )
 
 
@@ -229,7 +254,7 @@ async def open_service(
     text = await _detail_text(context, update.effective_user.id, svc)
     await query.message.reply_text(
         text,
-        reply_markup=_detail_markup(username, str(svc.get("status") or "")),
+        reply_markup=await _detail_markup(context, username, str(svc.get("status") or "")),
         parse_mode="HTML",
         disable_web_page_preview=True,
     )
@@ -258,7 +283,7 @@ async def service_volume(update: Update, context: ContextTypes.DEFAULT_TYPE, use
         text += UPGRADE_HINT
     await query.message.reply_text(
         text,
-        reply_markup=_detail_markup(username, str(svc.get("status") or "")),
+        reply_markup=await _detail_markup(context, username, str(svc.get("status") or "")),
         parse_mode="HTML",
     )
 
@@ -278,7 +303,7 @@ async def service_days(update: Update, context: ContextTypes.DEFAULT_TYPE, usern
         text += "\n⚠️ کمتر از ۳ روز باقی مانده؛ برای جلوگیری از قطعی، سرویس را تمدید کنید."
     await query.message.reply_text(
         text,
-        reply_markup=_detail_markup(username, str(svc.get("status") or "")),
+        reply_markup=await _detail_markup(context, username, str(svc.get("status") or "")),
         parse_mode="HTML",
     )
 
@@ -345,7 +370,7 @@ async def service_refresh(update: Update, context: ContextTypes.DEFAULT_TYPE, us
     if not svc:
         await query.message.reply_text(
             "❌ این سرویس روی سرور پیدا نشد. اگر تازه حذف شده باشد، دیگر لینکی ندارد.",
-            reply_markup=_detail_markup(username, ""),
+            reply_markup=await _detail_markup(context, username, ""),
         )
         return
     link = extract_direct_link(svc)
@@ -370,6 +395,25 @@ async def service_refresh(update: Update, context: ContextTypes.DEFAULT_TYPE, us
         )
         return
     stamp = to_shamsi(datetime.now())
+    refresh_rows: list[list[InlineKeyboardButton]] = []
+    if await _guide_setting_enabled(context):
+        refresh_rows.append(
+            [InlineKeyboardButton("🧭 راهنمای اتصال", url=guide_url(username))]
+        )
+    refresh_rows.extend(
+        [
+            [
+                InlineKeyboardButton(
+                    "📥 QR کانفیگ", callback_data=f"svc:cfg:{username}"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    "🔙 بازگشت به سرویس", callback_data=f"svc:open:{username}"
+                )
+            ],
+        ]
+    )
     await query.message.reply_text(
         f"🔄 <b>لینک تازه {username}</b>\n\n"
         f"<code>{link}</code>\n\n"
@@ -379,21 +423,7 @@ async def service_refresh(update: Update, context: ContextTypes.DEFAULT_TYPE, us
         "اگر در برنامه QR را اسکن می‌کنید، کد قبلی را پاک و از «📥 دریافت کانفیگ ها» کد تازه بگیرید.",
         parse_mode="HTML",
         disable_web_page_preview=True,
-        reply_markup=InlineKeyboardMarkup(
-            [
-                [InlineKeyboardButton("🧭 راهنمای اتصال", url=guide_url(username))],
-                [
-                    InlineKeyboardButton(
-                        "📥 QR کانفیگ", callback_data=f"svc:cfg:{username}"
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        "🔙 بازگشت به سرویس", callback_data=f"svc:open:{username}"
-                    )
-                ],
-            ]
-        ),
+        reply_markup=InlineKeyboardMarkup(refresh_rows),
     )
 
 
@@ -439,8 +469,8 @@ async def service_toggle(update: Update, context: ContextTypes.DEFAULT_TYPE, use
     )
     detail = "\n".join(line for line in detail.splitlines() if line.strip())
     detail = detail.rstrip() + "\n\nبرای ادامه از دکمه‌های زیر استفاده کنید 👇"
-    markup = _detail_markup(
-        username, str(fresh.get("status") or ""), emphasize_toggle=True
+    markup = await _detail_markup(
+        context, username, str(fresh.get("status") or ""), emphasize_toggle=True
     )
     await query.answer(toast)
 
@@ -555,12 +585,158 @@ async def service_renew(
     await start_renew(update, context, username)
 
 
+async def service_add_volume(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, username: str
+) -> None:
+    """افزودن حجم دلخواه به همین کانفیگ، حتی اگر منقضی یا تمام‌شده باشد."""
+    query = update.callback_query
+    svc = await _get_service(context, username)
+    if not svc:
+        await query.answer("سرویس پیدا نشد", show_alert=True)
+        return
+    await query.answer()
+    context.user_data.pop("awaiting_extra_gb", None)
+    context.user_data.pop("addvol_username", None)
+    text = rtl(
+        f"➕ <b>افزایش حجم سرویس</b>\n\n"
+        f"👤 کانفیگ: <code>{username}</code>\n"
+        f"💵 قیمت هر گیگابایت: <b>{format_price_fa(VOLUME_TOPUP_PRICE_PER_GB)} تومان</b>\n\n"
+        "حجم انتخابی <b>به همان کانفیگ فعلی اضافه می‌شود</b> و مصرف/تاریخ انقضا "
+        "ریست نمی‌شود؛ برای همین حتی سرویس منقضی یا تمام‌شده هم با افزایش حجم "
+        "دوباره قابل استفاده می‌شود.\n\n"
+        "حجم مورد نظر را انتخاب کنید:"
+    )
+    await query.message.reply_text(
+        text,
+        parse_mode="HTML",
+        reply_markup=volume_topup_keyboard(username),
+    )
+
+
+async def service_add_volume_custom(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, username: str
+) -> None:
+    query = update.callback_query
+    await query.answer()
+    context.user_data["addvol_username"] = username
+    context.user_data["awaiting_extra_gb"] = True
+    await query.message.reply_text(
+        f"✏️ <b>حجم دلخواه</b>\n\n"
+        f"چند گیگابایت به سرویس <code>{username}</code> اضافه شود؟\n"
+        f"عددی بین ۱ تا {to_fa_digits(MAX_EXTRA_GB)} بفرستید. مثال: {to_fa_digits(3)}\n\n"
+        f"<i>مبلغ به ازای هر گیگ {format_price_fa(VOLUME_TOPUP_PRICE_PER_GB)} تومان محاسبه می‌شود.</i>",
+        parse_mode="HTML",
+    )
+
+
+def _parse_gb(raw: str) -> int:
+    text = (raw or "").strip().translate(
+        str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
+    )
+    text = text.replace(",", "").replace("٬", "").replace("،", "")
+    try:
+        return int(text)
+    except ValueError:
+        return 0
+
+
+async def handle_extra_gb_text(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> None:
+    username = (context.user_data.get("addvol_username") or "").strip()
+    gb = _parse_gb(update.message.text or "")
+    if not username:
+        context.user_data["awaiting_extra_gb"] = False
+        await update.message.reply_text(
+            "جلسه افزایش حجم منقضی شده است. دوباره از «🔗 سرویس های من» شروع کنید."
+        )
+        return
+    if not 1 <= gb <= MAX_EXTRA_GB:
+        await update.message.reply_text(
+            f"عدد معتبر نیست. عددی بین ۱ تا {to_fa_digits(MAX_EXTRA_GB)} بفرستید."
+        )
+        return
+    context.user_data["awaiting_extra_gb"] = False
+    context.user_data.pop("addvol_username", None)
+    await _begin_volume_topup(update, context, username, gb)
+
+
+async def _begin_volume_topup(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    username: str,
+    gb: int,
+) -> None:
+    """ساخت سفارش افزایش حجم و نمایش روش‌های پرداخت."""
+    db = context.bot_data["db"]
+    user_id = update.effective_user.id
+    amount = int(gb) * VOLUME_TOPUP_PRICE_PER_GB
+    try:
+        await db.cancel_open_checkouts(user_id)
+    except Exception:
+        logger.warning("لغو سفارش‌های باز %s ناموفق بود", user_id, exc_info=True)
+    order_id = await db.create_order(
+        user_id=user_id,
+        plan_name="volume_topup",
+        amount=amount,
+        payment_method="pending",
+        renew_username=username,
+        quantity=1,
+        unit_price=amount,
+        kind="volume_topup",
+        extra_gb=gb,
+    )
+    context.user_data["order_id"] = order_id
+    settings = await db.get_settings(
+        ["online_payment_enabled", "card_payment_enabled"]
+    )
+
+    def _on(key: str, default: bool = True) -> bool:
+        val = settings.get(key)
+        if val is None or val == "":
+            return default
+        return str(val).strip().lower() in {"1", "true", "yes", "on"}
+
+    text = rtl(
+        f"🧾 <b>فاکتور افزایش حجم</b>\n\n"
+        f"👤 کانفیگ: <code>{username}</code>\n"
+        f"📊 حجم افزوده: <b>{to_fa_digits(gb)} گیگابایت</b>\n"
+        f"💵 قیمت واحد: <b>{format_price_fa(VOLUME_TOPUP_PRICE_PER_GB)} تومان/گیگ</b>\n"
+        f"💳 مبلغ قابل پرداخت: <b>{format_price_fa(amount)} تومان</b>\n"
+        f"🆔 شماره سفارش: <code>{order_id}</code>\n\n"
+        "پس از پرداخت، همین حجم به کانفیگ فعلی اضافه می‌شود.\n\n"
+        "<b>روش پرداخت را انتخاب کنید:</b>"
+    )
+    reply = (
+        update.callback_query.message.reply_text
+        if update.callback_query
+        else update.message.reply_text
+    )
+    await reply(
+        text,
+        parse_mode="HTML",
+        reply_markup=payment_inline_keyboard(
+            online_enabled=_on("online_payment_enabled", True),
+            card_enabled=_on("card_payment_enabled", True),
+        ),
+    )
+
+
 async def services_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """مسیریابی همه callbackهای بخش سرویس های من."""
     query = update.callback_query
     data = (query.data or "").strip()
     parts = data.split(":")
     action = parts[1] if len(parts) > 1 else ""
+    if action == "addvolgb":
+        username = parts[2] if len(parts) > 2 else ""
+        gb = _parse_gb(parts[3] if len(parts) > 3 else "")
+        if not username or not 1 <= gb <= MAX_EXTRA_GB:
+            await query.answer("حجم نامعتبر", show_alert=True)
+            return
+        await query.answer()
+        await _begin_volume_topup(update, context, username, gb)
+        return
     username = ":".join(parts[2:]) if len(parts) > 2 else ""
 
     if action == "list":
@@ -585,6 +761,10 @@ async def services_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         await service_toggle(update, context, username)
     elif action == "renew":
         await service_renew(update, context, username)
+    elif action == "addvol":
+        await service_add_volume(update, context, username)
+    elif action == "addvolc":
+        await service_add_volume_custom(update, context, username)
     elif action == "del":
         await service_delete_prompt(update, context, username)
     elif action == "delok":

@@ -126,19 +126,36 @@ def _as_aware(value):
     return value
 
 
-def _config_name(order_id: int) -> str:
+def _config_names(order_id: int, quantity: int = 1) -> list[str]:
+    """نام‌های کانفیگ سفارش (یک نام پایه یا چند نام جدا) را برمی‌گرداند."""
     try:
         with connection.cursor() as cur:
-            cur.execute("SELECT config_name FROM orders WHERE id = %s", [order_id])
+            cur.execute(
+                "SELECT config_name, config_names FROM orders WHERE id = %s", [order_id]
+            )
             row = cur.fetchone()
     except Exception:
-        return ""
-    if not row or not row[0]:
-        return ""
-    name = str(row[0]).strip().lower()
-    if re.fullmatch(r"[a-z]{2,20}", name):
-        return name
-    return ""
+        return []
+    if not row:
+        return []
+    base_raw, names_raw = row[0], row[1] if len(row) > 1 else None
+    cleaned: list[str] = []
+    if names_raw:
+        try:
+            values = json.loads(names_raw)
+        except (TypeError, ValueError):
+            values = []
+        if isinstance(values, list):
+            for value in values:
+                name = str(value).strip().lower()
+                if re.fullmatch(r"[a-z]{2,20}", name) and name not in cleaned:
+                    cleaned.append(name)
+    if cleaned:
+        return cleaned[: max(1, quantity)]
+    base = str(base_raw or "").strip().lower()
+    if re.fullmatch(r"[a-z]{2,20}", base):
+        return [base]
+    return []
 
 
 def _create_vpns(order: Order, plan: dict) -> tuple[list[tuple[str, str]], str]:
@@ -165,12 +182,17 @@ def _create_vpns(order: Order, plan: dict) -> tuple[list[tuple[str, str]], str]:
         return [(renew_username, link)], ""
 
     quantity = max(1, int(getattr(order, "quantity", 1) or 1))
-    base = _config_name(order.id)
+    names = _config_names(order.id, quantity)
+    base = names[0] if names else ""
     created: list[tuple[str, str]] = []
     for index in range(quantity):
-        suffix_base = base
-        if base and quantity > 1 and index > 0:
-            suffix_base = f"{base}{index + 1}"
+        if len(names) > 1:
+            # برای هر کانفیگ نام مستقل کاربر
+            suffix_base = names[index] if index < len(names) else ""
+        else:
+            suffix_base = base
+            if base and quantity > 1 and index > 0:
+                suffix_base = f"{base}{index + 1}"
         username = None
         result = None
         for attempt in range(5):
@@ -228,6 +250,58 @@ def _fulfill_topup(order: Order) -> None:
     )
 
 
+def _fulfill_volume_topup(order: Order) -> tuple[bool, str]:
+    """افزایش حجم روی همان کانفیگ پس از تایید سفارش (بدون ساخت کانفیگ تازه)."""
+    from .views import _telegram_send, _telegram_send_config
+
+    username = (getattr(order, "renew_username", None) or "").strip()
+    gb = int(getattr(order, "extra_gb", 0) or 0)
+    if not username or gb <= 0:
+        return False, "این سفارش نام کانفیگ یا حجم معتبر ندارد."
+
+    server = VpnServer.objects.filter(id=order.server_id).first() if order.server_id else None
+    client = client_for(server)
+    if not client.configured:
+        return False, "تنظیمات Marzban در پنل کامل نیست."
+
+    result = client.add_volume(username, gb)
+    if not result:
+        return False, f"افزایش حجم کانفیگ {username} در سرور ناموفق بود."
+
+    link = direct_from_result(result, client, username) or ""
+    from django.utils import timezone as _tz
+
+    Order.objects.filter(id=order.id).update(status="paid", reviewed_at=_tz.now())
+    Payment.objects.filter(order_id=order.id).update(status="paid")
+    order.status = "paid"
+
+    invoice = ""
+    try:
+        invoice = issue_invoice(order.id).number
+    except Exception:
+        logger.warning("صدور فاکتور سفارش %s ناموفق بود", order.id)
+
+    total_gb = ""
+    data_limit = int((result or {}).get("data_limit") or 0)
+    if data_limit:
+        total_gb = f"📊 حجم کل سرویس: <b>{data_limit / (1024 ** 3):.0f} گیگابایت</b>\n"
+    invoice_line = f"🧾 شماره پیگیری: <code>{invoice}</code>\n" if invoice else ""
+    text = (
+        f"✅ <b>حجم سرویس شما افزایش یافت</b>\n\n"
+        f"👤 کانفیگ: <code>{username}</code>\n"
+        f"➕ حجم افزوده: <b>{gb} گیگابایت</b>\n"
+        f"{total_gb}"
+        f"{invoice_line}\n"
+        "مصرف قبلی ریست نشد و حجم جدید روی همان کانفیگ اعمال شد."
+    )
+    if link:
+        text += f"\n\n🔗 <b>لینک اتصال</b>\n<code>{link}</code>"
+        _telegram_send_config(int(order.user_id), text, link, qr_label="کانفیگ")
+    else:
+        _telegram_send(int(order.user_id), text)
+    return True, ""
+
+
 def _links_for_paid(order: Order) -> dict:
     user = BotUser.objects.filter(user_id=order.user_id).first()
     username = (user.marzban_username if user else "") or ""
@@ -268,42 +342,80 @@ def _notify_user(order: Order, plan: dict, created: list[tuple[str, str]], invoi
         )
     if not created:
         return
-    if len(created) == 1 and created[0][1]:
+    if len(created) == 1:
         username, link = created[0]
-        text = link_message(
-            plan["name"],
-            plan["data_limit_gb"],
-            plan["days"],
-            username,
-            link,
-            invoice,
-            volume_label=format_plan_volume(plan),
-        )
-        _telegram_send_config(order.user_id, text, link)
-        return
-
-    blocks = []
-    for index, (username, link) in enumerate(created, start=1):
         if link:
-            blocks.append(f"{index}) <code>{username}</code>\n<code>{link}</code>")
+            text = link_message(
+                plan["name"],
+                plan["data_limit_gb"],
+                plan["days"],
+                username,
+                link,
+                invoice,
+                volume_label=format_plan_volume(plan),
+            )
+            _telegram_send_config(order.user_id, text, link)
+            return
+    # چند کانفیگ: هر کانفیگ جداگانه با QR اختصاصی خودش ارسال می‌شود
+    for index, (username, link) in enumerate(created, start=1):
+        label = f"کانفیگ {index} — {username}"
+        if link:
+            text = (
+                f"🔗 <b>{label}</b>\n\n"
+                f"👤 نام کاربری: <code>{username}</code>\n"
+                f"<code>{link}</code>"
+            )
+            _telegram_send_config(order.user_id, text, link, qr_label=label)
         else:
-            blocks.append(f"{index}) <code>{username}</code>")
-    text = (
+            _telegram_send(
+                order.user_id,
+                f"🔗 <b>{label}</b>\n\n"
+                f"👤 نام کاربری: <code>{username}</code>\n"
+                "⚠️ لینک این کانفیگ از سرور دریافت نشد؛ با پشتیبانی تماس بگیرید.",
+            )
+    summary = (
         f"✅ <b>سرویس‌های شما فعال شد!</b>\n\n"
         f"📦 پلن: <b>{plan['name']}</b>\n"
         f"📊 حجم هر کانفیگ: <b>{format_plan_volume(plan)}</b>\n"
         f"📅 مدت: <b>{plan['days']} روز</b>\n"
         f"👥 تعداد: <b>{len(created)}</b>\n"
         f"🧾 شماره پیگیری: <code>{invoice}</code>\n\n"
-        f"🔗 <b>لینک‌های اتصال</b>\n\n" + "\n\n".join(blocks) + "\n\n"
         f"برای مدیریت و راهنمای اتصال، از «🔗 سرویس های من» استفاده کنید."
     )
-    first_link = next((link for _, link in created if link), None)
-    _telegram_send_config(order.user_id, text, first_link)
+    _telegram_send(order.user_id, summary)
 
 
 def fulfill_order(order: Order, ref_id: str, wc_order_id: int | None) -> tuple[int, dict]:
     """همان مسیر تایید کارت‌به‌کارت: سفارش پرداخت‌شده، کانفیگ تازه، پیام تلگرام."""
+    kind = (getattr(order, "kind", "service") or "service")
+
+    if kind == "volume_topup":
+        # سفارش افزایش حجم پلن ندارد؛ اول منقفل و بعد روی همان کانفیگ اعمال می‌شود
+        with transaction.atomic():
+            locked = Order.objects.select_for_update().filter(id=order.id).first()
+            if not locked:
+                return 404, {"ok": False, "error": "سفارش پیدا نشد."}
+            if locked.status == "paid":
+                return 200, {
+                    "ok": True,
+                    "already": True,
+                    "username": (locked.renew_username or "").strip(),
+                    "direct_link": "",
+                    "invoice": "",
+                }
+            if locked.status in {"cancelled", "failed"}:
+                return 409, {"ok": False, "error": "این سفارش لغو شده و قابل فعال‌سازی نیست."}
+            ok, err = _fulfill_volume_topup(locked)
+            if not ok:
+                return 502, {"ok": False, "error": err}
+        return 200, {
+            "ok": True,
+            "already": False,
+            "username": (order.renew_username or "").strip(),
+            "direct_link": "",
+            "invoice": "",
+        }
+
     plan = Plan.get_dict(order.plan_name)
     if not plan:
         return 500, {"ok": False, "error": "پلن این سفارش در ربات پیدا نشد."}
@@ -394,13 +506,24 @@ def session_for_token(token: str) -> tuple[int, dict]:
     name = ""
     if user:
         name = user.first_name or user.username or ""
+    kind = (getattr(order, "kind", "service") or "service")
+    if kind == "volume_topup":
+        gb = int(getattr(order, "extra_gb", 0) or 0)
+        plan_name = f"افزایش حجم {gb} گیگابایت"
+        emoji = "➕"
+    elif kind == "topup":
+        plan_name = "افزایش موجودی کیف پول"
+        emoji = "💰"
+    else:
+        plan_name = plan_row.name if plan_row else order.plan_name
+        emoji = (plan_row.emoji if plan_row else "") or ""
     return 200, {
         "ok": True,
         "order_id": order.id,
         "user_id": int(order.user_id),
         "plan_id": order.plan_name,
-        "plan_name": plan_row.name if plan_row else order.plan_name,
-        "emoji": (plan_row.emoji if plan_row else "") or "",
+        "plan_name": plan_name,
+        "emoji": emoji,
         "amount_toman": int(order.amount or 0),
         "status": order.status,
         "customer_name": name,

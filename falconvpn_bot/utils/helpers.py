@@ -57,10 +57,19 @@ _RANDOM_WORDS = (
 
 
 def random_config_name() -> str:
-    """یک نام انگلیسی خوانا برای کانفیگ (دو کلمه + عدد دو رقمی)."""
+    """یک نام انگلیسی خوانا و معتبر برای کانفیگ (فقط حروف a-z، ۲ تا ۲۰ حرف).
+
+    قبلاً عدد دو رقمی به انتها اضافه می‌شد و چون سیاست نام کانفیگ فقط حروف
+    انگلیسی را می‌پذیرد، همان نام تصادفی هم رد می‌شد. حالا خروجی همیشه با
+    ``sanitize_config_name`` سازگار است.
+    """
     first = secrets.choice(_RANDOM_WORDS)
     second = secrets.choice([w for w in _RANDOM_WORDS if w != first])
-    return f"{first}{second}{secrets.randbelow(90) + 10}"
+    name = f"{first}{second}"
+    # یک حرف تصادفی برای کاهش احتمال تکرار، بدون رد شدن از سقف ۲۰ حرف
+    if len(name) < 20:
+        name += secrets.choice(string.ascii_lowercase)
+    return name[:20]
 
 
 def sanitize_config_name(raw: str) -> str | None:
@@ -107,23 +116,34 @@ def traffic_bar(used: int, total: int, width: int = 10) -> str:
 
 
 RLM = "\u200f"  # Right-to-Left Mark
+LRI = "\u2066"  # Left-to-Right Isolate
+PDI = "\u2069"  # Pop Directional Isolate
 
 
 def rtl(text: str) -> str:
-    """متن فارسی را با نشانهٔ RTL شروع می‌کند تا کل پاراگراف راست‌چین بماند."""
-    return f"{RLM}{text}" if text else text
+    """متن فارسی را راست‌چین می‌کند.
+
+    هر خط جداگانه با RLM شروع می‌شود؛ چون تلگرام هر خط را یک پاراگراف
+    مستقل می‌بیند و یک نشانهٔ ابتدای متن برای خطوط بعد کافی نیست. بدون این
+    کار، خطوطی مثل «🧾 تراکنش های من» ممکن است چپ‌به‌راست و برعکس رندر شوند.
+    """
+    if not text:
+        return text
+    return "\n".join(f"{RLM}{line}" if line else line for line in text.split("\n"))
 
 
 def ltr_mark(text: str) -> str:
     """نگه‌داشتن ترتیب عدد/تاریخ در متن RTL بدون جابه‌جا شدن خط.
 
-    قبلاً از LRI/PDI استفاده می‌شد و تلگرام مقدار عددی را به لبهٔ چپ می‌برد.
-    حالا با RLM (نشانهٔ راست‌به‌چپ) همان توالی عددی حفظ می‌شود ولی خط راست‌چین می‌ماند.
+    با LRI/PDI یک ایزولهٔ چپ‌به‌راست می‌سازیم تا تاریخ و عدد دقیقاً به همان
+    ترتیب منطقی (اول تاریخ، بعد ساعت) و چپ‌به‌راست نمایش داده شوند. RLM که
+    قبلاً استفاده می‌شد فقط جهت پاراگراف را عوض می‌کرد و ترتیب اجزای عددی را
+    تضمین نمی‌کرد.
     """
     value = str(text or "").strip()
     if not value or value == "—":
         return value or "—"
-    return f"{RLM}{value}{RLM}"
+    return f"{LRI}{value}{PDI}"
 
 
 def to_shamsi(dt: datetime | int | float | None) -> str:

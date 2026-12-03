@@ -65,10 +65,12 @@ class Order(models.Model):
     reseller_user_id = models.BigIntegerField(null=True, blank=True)
     referral_user_id = models.BigIntegerField(null=True, blank=True)
     config_name = models.CharField(max_length=64, null=True, blank=True)
+    config_names = models.TextField(null=True, blank=True)
     renew_username = models.CharField(max_length=128, null=True, blank=True)
     quantity = models.IntegerField(default=1)
     unit_price = models.IntegerField(null=True, blank=True)
     kind = models.CharField(max_length=16, default="service")
+    extra_gb = models.IntegerField(default=0)
     refunded = models.BooleanField(default=False)
 
     class Meta:
@@ -86,6 +88,11 @@ class Order(models.Model):
         plan = Plan.objects.filter(id=self.plan_name).first()
         if (self.kind or "") == "topup":
             return "💳 افزایش موجودی کیف پول"
+        if (self.kind or "") == "volume_topup":
+            username = (self.renew_username or "").strip()
+            gb = int(self.extra_gb or 0)
+            label = f"➕ افزایش حجم {gb} گیگ"
+            return f"{label} — {username}" if username else label
         if (self.kind or "") == "trial":
             base = plan.name if plan else "تست رایگان"
             return f"🎁 {base}"
@@ -94,6 +101,22 @@ class Order(models.Model):
         if quantity > 1:
             return f"{name} × {quantity}"
         return name
+
+    @property
+    def config_names_list(self) -> list[str]:
+        """نام‌های کانفیگ سفارش‌های چندتایی (JSON) برای نمایش در پنل."""
+        import json as _json
+
+        raw = (self.config_names or "").strip()
+        if raw:
+            try:
+                values = _json.loads(raw)
+            except (TypeError, ValueError):
+                values = []
+            if isinstance(values, list):
+                return [str(value).strip() for value in values if str(value).strip()]
+        base = (self.config_name or "").strip()
+        return [base] if base else []
 
     @property
     def has_receipt(self):

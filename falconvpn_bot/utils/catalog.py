@@ -7,6 +7,9 @@ from __future__ import annotations
 
 from config import format_price_fa, to_fa_digits
 
+# قیمت پیش‌فرض هر گیگابایت برای پلن‌های حجمی (قابل تنظیم از پنل ادمین)
+DEFAULT_VOLUME_PRICE_PER_GB = 3000
+
 CATEGORY_VOLUME = "volume"
 CATEGORY_UNLIMITED = "unlimited"
 
@@ -49,26 +52,41 @@ VOLUME_EMOJI = {
 UNLIMITED_EMOJI = {1: "♾", 2: "♾", 3: "♾"}
 
 # (id, gb, months, days, price, emoji)
-VOLUME_SEED: list[tuple[str, int, int, int, int, str]] = [
-    ("vol_10_1", 10, 1, 30, 70_000, VOLUME_EMOJI[10]),
-    ("vol_20_1", 20, 1, 30, 140_000, VOLUME_EMOJI[20]),
-    ("vol_30_1", 30, 1, 30, 210_000, VOLUME_EMOJI[30]),
-    ("vol_50_1", 50, 1, 30, 325_000, VOLUME_EMOJI[50]),
-    ("vol_100_1", 100, 1, 30, 600_000, VOLUME_EMOJI[100]),
-    ("vol_200_1", 200, 1, 30, 1_100_000, VOLUME_EMOJI[200]),
-    ("vol_50_3", 50, 3, 90, 875_000, VOLUME_EMOJI[50]),
-    ("vol_80_3", 80, 3, 90, 1_295_000, VOLUME_EMOJI[80]),
-    ("vol_100_3", 100, 3, 90, 1_620_000, VOLUME_EMOJI[100]),
-    ("vol_150_3", 150, 3, 90, 2_225_000, VOLUME_EMOJI[150]),
-    ("vol_200_3", 200, 3, 90, 2_970_000, VOLUME_EMOJI[200]),
-    ("vol_300_3", 300, 3, 90, 4_455_000, VOLUME_EMOJI[300]),
-    ("vol_100_6", 100, 6, 180, 3_060_000, VOLUME_EMOJI[100]),
-    ("vol_150_6", 150, 6, 180, 4_200_000, VOLUME_EMOJI[150]),
-    ("vol_200_6", 200, 6, 180, 5_600_000, VOLUME_EMOJI[200]),
-    ("vol_300_6", 300, 6, 180, 8_400_000, VOLUME_EMOJI[300]),
-    ("vol_400_6", 400, 6, 180, 11_200_000, VOLUME_EMOJI[400]),
-    ("vol_500_6", 500, 6, 180, 14_000_000, VOLUME_EMOJI[500]),
+# سیاست قیمت‌گذاری حجمی: هر گیگابایت برابر volume_price_per_gb (پیش‌فرض ۳٬۰۰۰ تومان)
+VOLUME_SEED_BASE: list[tuple[str, int, int, int, str]] = [
+    ("vol_10_1", 10, 1, 30, VOLUME_EMOJI[10]),
+    ("vol_20_1", 20, 1, 30, VOLUME_EMOJI[20]),
+    ("vol_30_1", 30, 1, 30, VOLUME_EMOJI[30]),
+    ("vol_50_1", 50, 1, 30, VOLUME_EMOJI[50]),
+    ("vol_100_1", 100, 1, 30, VOLUME_EMOJI[100]),
+    ("vol_200_1", 200, 1, 30, VOLUME_EMOJI[200]),
+    ("vol_50_3", 50, 3, 90, VOLUME_EMOJI[50]),
+    ("vol_80_3", 80, 3, 90, VOLUME_EMOJI[80]),
+    ("vol_100_3", 100, 3, 90, VOLUME_EMOJI[100]),
+    ("vol_150_3", 150, 3, 90, VOLUME_EMOJI[150]),
+    ("vol_200_3", 200, 3, 90, VOLUME_EMOJI[200]),
+    ("vol_300_3", 300, 3, 90, VOLUME_EMOJI[300]),
+    ("vol_100_6", 100, 6, 180, VOLUME_EMOJI[100]),
+    ("vol_150_6", 150, 6, 180, VOLUME_EMOJI[150]),
+    ("vol_200_6", 200, 6, 180, VOLUME_EMOJI[200]),
+    ("vol_300_6", 300, 6, 180, VOLUME_EMOJI[300]),
+    ("vol_400_6", 400, 6, 180, VOLUME_EMOJI[400]),
+    ("vol_500_6", 500, 6, 180, VOLUME_EMOJI[500]),
 ]
+
+
+def build_volume_plans(price_per_gb: int | None = None) -> list[tuple[str, int, int, int, int, str]]:
+    """لیست پلن‌های حجمی را با قیمت هر گیگ داده‌شده می‌سازد."""
+    per_gb = int(price_per_gb or DEFAULT_VOLUME_PRICE_PER_GB)
+    result = []
+    for pid, gb, months, days, emoji in VOLUME_SEED_BASE:
+        price = gb * per_gb
+        result.append((pid, gb, months, days, price, emoji))
+    return result
+
+
+# برای سازگاری با کد قدیمی، VOLUME_SEED را با قیمت پیش‌فرض پر می‌کنیم
+VOLUME_SEED = build_volume_plans(DEFAULT_VOLUME_PRICE_PER_GB)
 
 UNLIMITED_SEED: list[tuple[str, int, int, int, int, str]] = [
     ("unl_1", 0, 1, 30, 590_000, UNLIMITED_EMOJI[1]),

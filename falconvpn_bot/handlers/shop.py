@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html as html_mod
+import json
 import logging
 import secrets
 from io import BytesIO
@@ -12,7 +13,15 @@ from telegram.ext import ContextTypes
 from config import format_price_fa, to_fa_digits
 from utils.catalog import plan_title, plan_volume_label
 from utils.guide_link import guide_url
-from utils.helpers import build_activation_message, extract_direct_link, rtl, user_menu_keyboard
+from utils.helpers import (
+    build_activation_message,
+    bytes_to_gb,
+    extract_direct_link,
+    fmt_gb,
+    rtl,
+    to_shamsi,
+    user_menu_keyboard,
+)
 from utils.keyboard import (
     BTN_CANCEL_ORDER,
     admin_order_keyboard,
@@ -133,10 +142,18 @@ async def pay_online(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
     pay_url = f"{site}/falcon-pay/{token}/"
     plan = await db.get_plan(order["plan_name"]) or {}
-    is_topup = (order.get("kind") or "service") == "topup"
+    kind = (order.get("kind") or "service")
+    is_topup = kind == "topup"
+    is_volume_topup = kind == "volume_topup"
     if is_topup:
         title_line = "➕ <b>افزایش موجودی کیف پول</b>"
         item_line = "💰 مبلغ شارژ"
+    elif is_volume_topup:
+        title_line = "💳 <b>پرداخت افزایش حجم</b>"
+        item_line = (
+            f"👤 کانفیگ: <code>{order.get('renew_username') or '—'}</code>\n"
+            f"📊 حجم افزوده: <b>{to_fa_digits(int(order.get('extra_gb') or 0))} گیگابایت</b>"
+        )
     else:
         title_line = "💳 <b>پرداخت آنلاین</b>"
         item_line = f"📦 پلن: <b>{plan.get('name', order['plan_name'])}</b>"
@@ -214,11 +231,16 @@ async def pay_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     plan = await db.get_plan(order["plan_name"]) or {}
-    is_topup = (order.get("kind") or "service") == "topup"
+    kind = (order.get("kind") or "service")
+    is_topup = kind == "topup"
+    is_volume_topup = kind == "volume_topup"
     amount = int(order["amount"] or 0)
     plan_price = int(plan.get("price") or 0)
-    if not is_topup and plan_price > 0 and amount != plan_price * max(
-        1, int(order.get("quantity") or 1)
+    if (
+        not is_topup
+        and not is_volume_topup
+        and plan_price > 0
+        and amount != plan_price * max(1, int(order.get("quantity") or 1))
     ):
         amount = plan_price * max(1, int(order.get("quantity") or 1))
         logger.warning("مبلغ سفارش %s با پلن اصلاح شد: %s", order_id, amount)
@@ -234,6 +256,12 @@ async def pay_card(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if is_topup:
         title = "➕ <b>افزایش موجودی — کارت به کارت</b>"
         item = f"💰 مبلغ شارژ: <b>{format_price_fa(amount)} تومان</b>"
+    elif is_volume_topup:
+        title = "🏦 <b>پرداخت افزایش حجم — کارت به کارت</b>"
+        item = (
+            f"👤 کانفیگ: <code>{order.get('renew_username') or '—'}</code>\n"
+            f"📊 حجم افزوده: <b>{to_fa_digits(int(order.get('extra_gb') or 0))} گیگابایت</b>"
+        )
     else:
         quantity = max(1, int(order.get("quantity") or 1))
         title = "🏦 <b>پرداخت کارت به کارت</b>"
@@ -393,11 +421,13 @@ async def handle_receipt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     context.user_data.pop("awaiting_receipt_order_id", None)
 
     plan = await db.get_plan(order["plan_name"]) or {}
-    title = (
-        "افزایش موجودی کیف پول"
-        if (order.get("kind") or "service") == "topup"
-        else plan.get("name", order["plan_name"])
-    )
+    kind = (order.get("kind") or "service")
+    if kind == "topup":
+        title = "افزایش موجودی کیف پول"
+    elif kind == "volume_topup":
+        title = f"افزایش حجم {order.get('renew_username') or ''}".strip()
+    else:
+        title = plan.get("name", order["plan_name"])
     await update.message.reply_text(
         rtl(
             f"✅ رسید شما دریافت شد.\n\n"
@@ -465,13 +495,14 @@ async def send_activation_messages(
     reply_markup=None,
     direct_link: str | None = None,
     link_labels: list[tuple[str, str]] | None = None,
+    qr_label: str | None = None,
 ) -> None:
-    """ارسال پیام فعال‌سازی: برای هر کانفیگ یک QR، سپس متن همهٔ لینک‌ها و منو."""
+    """ارسال پیام فعال‌سازی: برای هر کانفیگ یک QR، سپس متن آن کانفیگ/لینک‌ها."""
     qr_items: list[tuple[str, str]] = []
     if link_labels:
         qr_items = [(label, link) for label, link in link_labels if link]
     elif direct_link:
-        qr_items = [("کانفیگ", direct_link)]
+        qr_items = [(qr_label or "کانفیگ", direct_link)]
 
     for label, link in qr_items:
         try:
@@ -536,12 +567,106 @@ async def activate_topup(
     return True
 
 
+async def activate_volume_topup(
+    context: ContextTypes.DEFAULT_TYPE, order: dict
+) -> bool:
+    """تایید سفارش «افزایش حجم»: فقط حجم به همان کانفیگ اضافه می‌شود."""
+    db = context.bot_data["db"]
+    from handlers.commerce import marzban_for_order
+
+    order_id = int(order["id"])
+    user_id = int(order["user_id"])
+    username = (order.get("renew_username") or "").strip()
+    gb = int(order.get("extra_gb") or 0)
+    if not username or gb <= 0:
+        logger.error("سفارش افزایش حجم %s داده معتبر ندارد", order_id)
+        return False
+
+    marzban, temporary = await marzban_for_order(context, order)
+    try:
+        result = await marzban.extend_user(username, add_gb=gb)
+        if not result:
+            logger.error("افزایش حجم %s برای سفارش %s ناموفق بود", username, order_id)
+            return False
+        link = extract_direct_link(result)
+    finally:
+        if temporary:
+            await marzban.close()
+
+    await db.update_order_status(order_id, "paid")
+    await db.update_order_payments_status(order_id, "paid")
+    try:
+        invoice = await db.ensure_invoice(order_id)
+    except Exception:
+        invoice = ""
+    context.user_data.pop("order_id", None)
+
+    limit_bytes = int((result or {}).get("data_limit") or 0)
+    expire = (result or {}).get("expire")
+    limit_line = (
+        f"📊 حجم کل سرویس: <b>{fmt_gb(bytes_to_gb(limit_bytes))} گیگابایت</b>\n"
+        if limit_bytes
+        else ""
+    )
+    expire_line = (
+        f"⏳ انقضای جدید: <b>{to_shamsi(int(expire))}</b>\n"
+        if expire
+        else ""
+    )
+    invoice_line = (
+        f"🧾 شماره پیگیری: <code>{invoice}</code>\n" if invoice else ""
+    )
+    text = rtl(
+        f"✅ <b>حجم سرویس شما افزایش یافت</b>\n\n"
+        f"👤 کانفیگ: <code>{username}</code>\n"
+        f"➕ حجم افزوده: <b>{to_fa_digits(gb)} گیگابایت</b>\n"
+        f"{limit_line}"
+        f"{expire_line}"
+        f"{invoice_line}"
+        "\nمصرف قبلی ریست نشد و حجم جدید روی همان کانفیگ اعمال شد.\n"
+        "اگر سرویس منقضی بود، ۳۰ روز فرصت استفاده دوباره فعال شد.\n\n"
+        + (
+            f"🔗 <b>لینک اتصال</b>\n<code>{html_mod.escape(link, quote=False)}</code>"
+            if link
+            else "⚠️ لینک اتصال از سرور خوانده نشد؛ از «🔗 سرویس های من» دوباره دریافت کنید."
+        )
+    )
+    try:
+        await send_activation_messages(
+            context.bot,
+            user_id,
+            text,
+            await user_menu_keyboard(db, user_id),
+            direct_link=link or None,
+            qr_label=f"کانفیگ {username}",
+        )
+    except Exception:
+        logger.warning("ارسال پیام افزایش حجم برای %s ناموفق بود", user_id)
+    return True
+
+
+def _config_names_from_order(order: dict, quantity: int) -> list[str]:
+    """نام‌های کانفیگ سفارش را از ستون JSON برمی‌گرداند (سازگار با سفارش‌های قدیمی)."""
+    raw = order.get("config_names")
+    if raw:
+        try:
+            values = json.loads(raw)
+        except (TypeError, ValueError):
+            values = []
+        if isinstance(values, list):
+            cleaned = [str(v).strip().lower() for v in values if str(v).strip()]
+            if cleaned:
+                return cleaned[:quantity]
+    legacy = (order.get("config_name") or "").strip()
+    return [legacy] if legacy else []
+
+
 async def activate_subscription(
     context: ContextTypes.DEFAULT_TYPE,
     user_id: int,
     order_id: int,
 ) -> bool:
-    """فعال‌سازی سفارش: شارژ کیف پول یا ساخت/تمدید سرویس(ها)."""
+    """فعال‌سازی سفارش: شارژ کیف پول یا ساخت/تمدید/افزایش حجم سرویس(ها)."""
     db = context.bot_data["db"]
     from handlers.commerce import marzban_for_order
 
@@ -549,8 +674,11 @@ async def activate_subscription(
     if not order:
         return False
 
-    if (order.get("kind") or "service") == "topup":
+    kind = (order.get("kind") or "service")
+    if kind == "topup":
         return await activate_topup(context, order)
+    if kind == "volume_topup":
+        return await activate_volume_topup(context, order)
 
     plan = await db.get_plan(order["plan_name"])
     if not plan:
@@ -563,6 +691,13 @@ async def activate_subscription(
     config_name = (order.get("config_name") or "").strip() or None
     quantity = max(1, int(order.get("quantity") or 1))
     location = await _location_for_order(context, order)
+    guide_enabled = False
+    try:
+        guide_enabled = str(
+            await db.get_setting("guide_button_enabled", "0")
+        ).strip().lower() in {"1", "true", "yes", "on"}
+    except Exception:
+        guide_enabled = False
 
     limit_bytes = plan_data_limit_bytes(plan)
     created: list[tuple[str, dict]] = []
@@ -579,10 +714,11 @@ async def activate_subscription(
                 return False
             created.append((renew_username, result))
         else:
+            names = _config_names_from_order(order, quantity)
             for index in range(quantity):
-                base = config_name
-                if base and quantity > 1:
-                    base = base if index == 0 else f"{config_name}{index + 1}"
+                base = names[index] if index < len(names) else config_name
+                if base and len(names) <= index and quantity > 1 and index > 0:
+                    base = f"{config_name}{index + 1}"
                 username, result = await marzban.create_fresh_user(
                     user_id,
                     plan["data_limit_gb"],
@@ -664,6 +800,11 @@ async def activate_subscription(
                 f"🧾 <b>شماره پیگیری سفارش:</b> <code>{invoice}</code>\n"
                 f"<i>این کد را برای پیگیری تمدید یا پشتیبانی نگه دارید.</i>\n"
             )
+        guide_line = (
+            f"🧭 راهنمای اتصال:\n{guide_url(renew_username)}\n\n"
+            if guide_enabled
+            else ""
+        )
         text = rtl(
             f"✅ <b>اشتراک شما تمدید شد!</b>\n\n"
             f"📦 پلن: <b>{plan_title(plan)}</b>\n"
@@ -675,8 +816,8 @@ async def activate_subscription(
             + "\n"
             f"مصرف قبلی ریست شد و حجم/مدت پلن جدید روی همین کانفیگ اعمال گردید.\n\n"
             f"🔗 <b>لینک اتصال</b>\n{link_block}\n\n"
-            f"🧭 راهنمای اتصال:\n{guide_url(renew_username)}\n\n"
-            f"🦅 با تشکر از انتخاب شما — Falcon VPN"
+            + guide_line
+            + "🦅 با تشکر از انتخاب شما — Falcon VPN"
         )
         await send_activation_messages(
             context.bot, user_id, text, menu, link or None
@@ -695,23 +836,17 @@ async def activate_subscription(
             invoice_number=invoice or None,
             volume_label=volume,
             location=location or None,
-            guide_url=guide_url(username),
+            guide_url=guide_url(username) if guide_enabled else None,
         )
         await send_activation_messages(context.bot, user_id, text, menu, link)
     else:
-        blocks = []
-        for index, (username, link) in enumerate(links, start=1):
-            blocks.append(
-                f"{html_mod.escape(str(index))}️⃣ <code>{html_mod.escape(username)}</code>\n"
-                f"<code>{html_mod.escape(link, quote=False)}</code>"
-            )
         missing = len(created) - len(links)
         warning = (
             f"\n⚠️ {missing} کانفیگ بدون لینک ساخته شد؛ با پشتیبانی تماس بگیرید."
             if missing
             else ""
         )
-        text = rtl(
+        summary = rtl(
             f"✅ <b>سرویس‌های شما فعال شد!</b>\n\n"
             f"📦 پلن: <b>{plan_title(plan)}</b>\n"
             f"📊 حجم هر کانفیگ: <b>{volume}</b>\n"
@@ -720,16 +855,35 @@ async def activate_subscription(
             f"👥 تعداد: <b>{to_fa_digits(len(created))}</b>\n"
             f"🧾 شماره پیگیری: <code>{invoice}</code>\n"
             f"{warning}\n"
-            f"🔗 <b>لینک‌های اتصال</b>\n\n" + "\n\n".join(blocks) + "\n\n"
-            f"برای مدیریت و راهنمای اتصال هر کانفیگ، از «🔗 سرویس های من» استفاده کنید.\n\n"
+            f"برای مدیریت هر کانفیگ از «🔗 سرویس های من» استفاده کنید.\n\n"
             f"🦅 با تشکر از انتخاب شما — Falcon VPN"
         )
-        qr_labels = [
-            (f"کانفیگ {to_fa_digits(index)} — {username}", link)
-            for index, (username, link) in enumerate(links, start=1)
-        ]
-        await send_activation_messages(
-            context.bot, user_id, text, menu, link_labels=qr_labels
+        # هر کانفیگ جداگانه با QR اختصاصی خودش ارسال می‌شود.
+        for index, (username, result) in enumerate(created, start=1):
+            link = next((lnk for uname, lnk in links if uname == username), "")
+            label = f"کانفیگ {to_fa_digits(index)} — {username}"
+            block = rtl(
+                f"🔗 <b>{label}</b>\n\n"
+                f"👤 یوزرنیم: <code>{html_mod.escape(username)}</code>\n"
+                + (
+                    f"<code>{html_mod.escape(link, quote=False)}</code>"
+                    if link
+                    else "⚠️ لینک این کانفیگ از سرور دریافت نشد."
+                )
+            )
+            await send_activation_messages(
+                context.bot,
+                user_id,
+                block,
+                None,
+                direct_link=link or None,
+                qr_label=label,
+            )
+        await context.bot.send_message(
+            chat_id=user_id,
+            text=summary,
+            reply_markup=menu,
+            parse_mode="HTML",
         )
 
     if is_trial_plan(plan):

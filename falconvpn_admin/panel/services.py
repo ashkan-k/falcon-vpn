@@ -190,6 +190,79 @@ def link_message(
     )
 
 
+def order_config_slots(order) -> list[str]:
+    """نام پایه (بدون پیشوند falcon_) هر اسلات کانفیگ سفارش را برمی‌گرداند.
+
+    با همان سیاست ربات/سفارش‌سازی هماهنگ است: چند نام جدا، یا یک نام پایه
+    که برای اسلات‌های بعدی عدد می‌گیرد (base, base2, base3, ...).
+    """
+    names = order.config_names_list if hasattr(order, "config_names_list") else []
+    quantity = max(1, int(getattr(order, "quantity", 1) or 1))
+    slots: list[str] = []
+    for index in range(quantity):
+        if len(names) > 1:
+            slot = names[index] if index < len(names) else ""
+        else:
+            base = names[0] if names else ""
+            if index == 0:
+                slot = base
+            elif base:
+                slot = f"{base}{index + 1}"
+            else:
+                slot = ""
+        if slot:
+            slots.append(slot)
+    return slots
+
+
+def resolve_order_configs(order, client) -> list[dict]:
+    """کانفیگ‌های سفارش را با وضعیت زنده از Marzban resolve می‌کند.
+
+    هر اسلات تا ۵ واریانت (نام پایه + پسوندهای retry ساخت کانفیگ) را بررسی
+    می‌کند تا کانفیگی که هنگام 충 collision به نام جایگزین ساخته شده هم پیدا شود.
+    """
+    entries: list[dict] = []
+    used_variants: set[str] = set()
+    for slot in order_config_slots(order):
+        found_username = ""
+        found_data = None
+        variants = [slot] + [f"{slot}{i}" for i in range(2, 6)]
+        for variant in variants:
+            if variant in used_variants:
+                continue
+            candidate = f"falcon_{order.user_id}_{variant}"
+            data = client.get_user(candidate)
+            if data:
+                found_username, found_data = candidate, data
+                used_variants.add(variant)
+                break
+        entries.append(
+            {"slot": slot, "username": found_username, "data": found_data}
+        )
+
+    renew = (getattr(order, "renew_username", None) or "").strip()
+    if renew and all(e["username"] != renew for e in entries):
+        entries.insert(
+            0,
+            {"slot": "", "username": renew, "data": client.get_user(renew)},
+        )
+
+    # fallback: آخرین یوزرنیم ذخیره‌شده برای کاربر در ربات
+    if not entries or all(not e["username"] for e in entries):
+        try:
+            from .models import BotUser
+
+            bot_user = BotUser.objects.filter(user_id=order.user_id).first()
+            stored = (bot_user.marzban_username if bot_user else "") or ""
+        except Exception:
+            stored = ""
+        if stored and all(e["username"] != stored for e in entries):
+            entries.append(
+                {"slot": "", "username": stored, "data": client.get_user(stored)}
+            )
+    return entries
+
+
 def direct_from_result(result: dict | None, client: SyncMarzban, username: str) -> str | None:
     link = pick_direct_link(result or {})
     if link:

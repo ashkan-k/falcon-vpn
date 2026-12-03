@@ -14,3 +14,10 @@ class PanelConfig(AppConfig):
             ensure_shared_schema()
         except Exception:
             pass
+        # یک‌بار سیاست قیمت حجمی (۳٬۰۰۰ تومان/گیگ) را روی پلن‌های موجود اعمال کن
+        try:
+            from .plan_defaults import apply_volume_pricing_once
+
+            apply_volume_pricing_once()
+        except Exception:
+            pass

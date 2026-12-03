@@ -306,35 +306,56 @@ def service_detail_keyboard(
     guide_url: str | None = None,
     is_trial: bool = False,
     emphasize_toggle: bool = False,
+    show_guide: bool = True,
 ) -> InlineKeyboardMarkup:
     is_active = status not in {"disabled", "expired", "limited"}
     toggle_text = "⏸ غیرفعال سازی موقت" if is_active else "▶️ فعال سازی موقت"
-    if guide_url:
-        guide_button = InlineKeyboardButton("🧭 راهنمای اتصال", url=guide_url)
-    else:
-        guide_button = InlineKeyboardButton(
-            "🧭 راهنمای اتصال", callback_data=f"svc:guide:{username}"
-        )
-    rows = [
+    rows: list[list[InlineKeyboardButton]] = [
         [
             InlineKeyboardButton("📊 اطلاعات حجمی", callback_data=f"svc:vol:{username}"),
             InlineKeyboardButton("📅 روزهای باقی‌مانده", callback_data=f"svc:days:{username}"),
         ],
-        [
-            guide_button,
-            InlineKeyboardButton("📥 دریافت کانفیگ ها", callback_data=f"svc:cfg:{username}"),
-        ],
-        [
-            InlineKeyboardButton(
-                "🔄 بروزرسانی و دریافت لینک جدید",
-                callback_data=f"svc:refresh:{username}",
-            )
-        ],
-        [
-            InlineKeyboardButton(toggle_text, callback_data=f"svc:toggle:{username}"),
-            InlineKeyboardButton("♻️ تمدید سرویس", callback_data=f"svc:renew:{username}"),
-        ],
     ]
+    if show_guide:
+        if guide_url:
+            guide_button = InlineKeyboardButton("🧭 راهنمای اتصال", url=guide_url)
+        else:
+            guide_button = InlineKeyboardButton(
+                "🧭 راهنمای اتصال", callback_data=f"svc:guide:{username}"
+            )
+        rows.append(
+            [
+                guide_button,
+                InlineKeyboardButton("📥 دریافت کانفیگ ها", callback_data=f"svc:cfg:{username}"),
+            ]
+        )
+    else:
+        rows.append(
+            [InlineKeyboardButton("📥 دریافت کانفیگ ها", callback_data=f"svc:cfg:{username}")]
+        )
+    if status in {"expired", "limited"}:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    "➕ افزایش حجم (بدون تمدید)",
+                    callback_data=f"svc:addvol:{username}",
+                )
+            ]
+        )
+    rows.extend(
+        [
+            [
+                InlineKeyboardButton(
+                    "🔄 بروزرسانی و دریافت لینک جدید",
+                    callback_data=f"svc:refresh:{username}",
+                )
+            ],
+            [
+                InlineKeyboardButton(toggle_text, callback_data=f"svc:toggle:{username}"),
+                InlineKeyboardButton("♻️ تمدید سرویس", callback_data=f"svc:renew:{username}"),
+            ],
+        ]
+    )
     # سرویس تست رایگان حذف نمی‌شود؛ وگرنه کاربر می‌توانست مکرراً تست بگیرد و حذف کند.
     if not is_trial:
         rows.append(
@@ -343,8 +364,43 @@ def service_detail_keyboard(
     rows.append([InlineKeyboardButton("🔙 بازگشت به لیست", callback_data="svc:list")])
     if emphasize_toggle:
         # دکمه اصلی (فعال/غیرفعال) را بالا و تمام‌عرض می‌گذاریم تا کاربر گم نشود
-        toggle_row = rows.pop(3)
-        rows.insert(0, toggle_row)
+        toggle_index = next(
+            (
+                idx
+                for idx, row in enumerate(rows)
+                if row and row[0].callback_data == f"svc:toggle:{username}"
+            ),
+            None,
+        )
+        if toggle_index is not None:
+            toggle_row = rows.pop(toggle_index)
+            rows.insert(0, toggle_row)
+    return InlineKeyboardMarkup(rows)
+
+
+def volume_topup_keyboard(username: str) -> InlineKeyboardMarkup:
+    """انتخاب حجم دلخواه برای افزودن به همان سرویس (بدون ساخت/تمدید)."""
+    presets = (3, 5, 10, 20, 30)
+    rows: list[list[InlineKeyboardButton]] = []
+    chunk: list[InlineKeyboardButton] = []
+    for gb in presets:
+        chunk.append(
+            InlineKeyboardButton(
+                f"➕ {to_fa_digits(gb)} گیگ",
+                callback_data=f"svc:addvolgb:{username}:{gb}",
+            )
+        )
+        if len(chunk) == 2:
+            rows.append(chunk)
+            chunk = []
+    if chunk:
+        rows.append(chunk)
+    rows.append(
+        [InlineKeyboardButton("✏️ حجم دلخواه", callback_data=f"svc:addvolc:{username}")]
+    )
+    rows.append(
+        [InlineKeyboardButton("🔙 بازگشت به سرویس", callback_data=f"svc:open:{username}")]
+    )
     return InlineKeyboardMarkup(rows)
 
 
@@ -369,9 +425,18 @@ def guide_inline_keyboard(url: str) -> InlineKeyboardMarkup:
 
 def trial_invite_keyboard(bot_username: str, user_id: int) -> InlineKeyboardMarkup:
     invite = f"https://t.me/{bot_username}?start=ref_{user_id}"
+    # copy_text (Bot API 7.11+) لینک را مستقیم در کلیپ‌بورد کاربر می‌گذارد؛
+    # قبلاً url=invite بود و فقط خود ربات را باز می‌کرد. چون کتابخانهٔ نصب‌شده
+    # ممکن است پارامتر copy_text را هنوز به‌صورت صریح نداشته باشد، از api_kwargs
+    # استفاده می‌کنیم تا با نسخه‌های ۲۰.x هم کار کند.
     return InlineKeyboardMarkup(
         [
-            [InlineKeyboardButton("🔗 کپی لینک دعوت", url=invite)],
+            [
+                InlineKeyboardButton(
+                    "🔗 کپی لینک دعوت",
+                    api_kwargs={"copy_text": {"text": invite}},
+                )
+            ],
             [InlineKeyboardButton("🎁 بررسی هدیه ۵ گیگ", callback_data="trial:check")],
         ]
     )

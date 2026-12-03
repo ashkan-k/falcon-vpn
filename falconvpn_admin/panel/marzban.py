@@ -228,6 +228,27 @@ class SyncMarzban:
     def set_status(self, username: str, status: str) -> Optional[dict]:
         return self.update_user(username, status=status)
 
+    def add_volume(self, username: str, add_gb: int, add_days: int = 0) -> Optional[dict]:
+        """افزودن حجم به همان کانفیگ بدون ریست مصرف (برای سفارش افزایش حجم)."""
+        user = self.get_user(username)
+        if not user:
+            return None
+        now = int(datetime.now().timestamp())
+        current_expire = int(user.get("expire") or 0)
+        expired = current_expire <= now
+        base = current_expire if current_expire > now else now
+        extra_days = max(0, int(add_days))
+        if expired and extra_days == 0:
+            extra_days = 30
+        current_limit = int(user.get("data_limit") or 0)
+        limit = current_limit + max(0, int(add_gb)) * 1024 * 1024 * 1024
+        return self.update_user(
+            username,
+            expire=base + extra_days * 86400,
+            data_limit=limit,
+            status="active",
+        )
+
     def reset_traffic(self, username: str) -> bool:
         if not self._ensure():
             return False

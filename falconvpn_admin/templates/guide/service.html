@@ -320,10 +320,9 @@
     });
   }
 
-  // دکمه «افزودن مستقیم»: در مرورگر داخلی تلگرام/اینستاگرام، اسکیم vless://
-  // اجازه اجرا ندارد و فقط صفحه را رفرش می‌کند. اینجا به‌جای ناوبری، لینک
-  // را کپی می‌کنیم و راهنمای Import نشان می‌دهیم؛ در مرورگر عادی هم تلاش
-  // می‌کنیم برنامه را باز کنیم و اگر باز نشد، fallback کپی اجرا می‌شود.
+  // دکمه «افزودن مستقیم»: اول لینک همیشه کپی می‌شود (fallback قطعی)، بعد با
+  // location.href اسکیم vless:// به سیستم‌عامل داده می‌شود تا برنامه VPN باز شود.
+  // window.open(..., '_blank') برای اسکیم‌های سفارشی فقط about:blank باز می‌کرد.
   var addBtn = document.getElementById('add-vpn-btn');
   if (addBtn) {
     addBtn.addEventListener('click', function (ev) {
@@ -331,30 +330,9 @@
       var link = addBtn.getAttribute('data-link') || '';
       var hint = document.getElementById('add-vpn-hint');
       if (!link) return;
-      var ua = navigator.userAgent || '';
-      var inApp = /Telegram|Instagram|FBAN|FBAV|Line\//i.test(ua);
-      if (inApp) {
-        copyText(link);
-        if (hint) hint.textContent = 'مرورگر داخلی تلگرام اجازهٔ باز کردن برنامه VPN را نمی‌دهد؛ لینک کپی شد. برنامه VPN را باز کنید و Import from clipboard را بزنید.';
-        return;
-      }
-      // تلاش برای باز کردن برنامه با window.open به جای window.location.href
-      // برای جلوگیری از رفرش صفحه
-      var opened = false;
-      try {
-        var child = window.open(link, '_blank');
-        if (child) {
-          opened = true;
-        }
-      } catch (e) {
-        opened = false;
-      }
-      setTimeout(function () {
-        if (!opened || document.visibilityState === 'visible') {
-          copyText(link);
-          if (hint) hint.textContent = 'برنامه VPN باز نشد؛ لینک کپی شد. در برنامه VPN گزینهٔ Import from clipboard را بزنید.';
-        }
-      }, 1200);
+      copyText(link);
+      try { window.location.href = link; } catch (e) {}
+      if (hint) hint.textContent = 'لینک کپی شد؛ اگر برنامه VPN روی این دستگاه نصب باشد، همین حالا باز می‌شود — وگرنه در برنامه گزینهٔ Import from clipboard را بزنید.';
     });
   }
 </script>

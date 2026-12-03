@@ -39,7 +39,13 @@ from .models import (
 )
 from .payment_cards import format_card_number, migrate_legacy_single_card, normalize_card_number
 from .marzban import generate_marzban_username, pick_direct_link
-from .services import client_for, issue_invoice, link_message, log_action
+from .services import (
+    client_for,
+    issue_invoice,
+    link_message,
+    log_action,
+    resolve_order_configs,
+)
 from .plan_defaults import (
     DEFAULT_SETTINGS,
     SETTING_KEYS,
@@ -207,18 +213,24 @@ def _telegram_send_photo(chat_id: int, photo_bytes: bytes, caption: str = "") ->
         return False
 
 
-def _telegram_send_config(chat_id: int, text: str, direct_link: str | None = None) -> None:
+def _telegram_send_config(
+    chat_id: int,
+    text: str,
+    direct_link: str | None = None,
+    qr_label: str | None = None,
+) -> None:
     # ابتدا QR کد، سپس متن کانفیگ (ترتیب درخواستی)
     if direct_link:
         try:
             from .services import make_config_qr_png
 
             png = make_config_qr_png(direct_link)
-            _telegram_send_photo(
-                chat_id,
-                png,
-                caption="📱 <b>QR کد کانفیگ</b>\nبا اسکنر برنامه VPN اسکن کنید.",
+            caption = (
+                f"📱 <b>QR کد {qr_label}</b>\nبا اسکنر برنامه VPN اسکن کنید."
+                if qr_label
+                else "📱 <b>QR کد کانفیگ</b>\nبا اسکنر برنامه VPN اسکن کنید."
             )
+            _telegram_send_photo(chat_id, png, caption=caption)
         except Exception:
             pass
     _telegram_send(chat_id, text)
@@ -677,6 +689,47 @@ def orders_export(request):
     return resp
 
 
+def _config_entry_display(entry: dict) -> dict:
+    """ردیف آمادهٔ نمایش برای جدول کانفیگ‌های سفارش (وضعیت زندهٔ Marzban)."""
+    import math
+    from datetime import timezone as dt_timezone
+
+    from .jalali import format_jalali
+    from .labels import status_label
+
+    data = entry.get("data") or {}
+    used = int(data.get("used_traffic") or 0)
+    limit = int(data.get("data_limit") or 0)
+    used_gb = round(used / (1024**3), 2)
+    limit_gb = round(limit / (1024**3), 2) if limit else 0
+    expire_ts = int(data.get("expire") or 0)
+    expire_text = ""
+    days = None
+    if expire_ts:
+        try:
+            expire_dt = datetime.fromtimestamp(expire_ts, tz=dt_timezone.utc)
+            expire_text = format_jalali(expire_dt)
+            days = max(
+                0,
+                int(math.ceil((expire_ts - datetime.now().timestamp()) / 86400)),
+            )
+        except Exception:
+            pass
+    status = str(data.get("status") or "") if data else ""
+    return {
+        "slot": entry.get("slot") or "",
+        "username": entry.get("username") or "",
+        "found": bool(entry.get("username") and data),
+        "status": status,
+        "status_label": status_label(status) if status else "پیدا نشد",
+        "used_gb": used_gb,
+        "limit_gb": limit_gb,
+        "unlimited": limit == 0,
+        "expire_text": expire_text or "—",
+        "days": days,
+    }
+
+
 @staff_required
 def order_detail(request, order_id: int):
     order = get_object_or_404(Order, id=order_id)
@@ -686,6 +739,26 @@ def order_detail(request, order_id: int):
     invoice = Invoice.objects.filter(order_id=order_id).first()
     if order.status == "paid" and invoice is None:
         invoice = issue_invoice(order.id)
+
+    config_entries = []
+    try:
+        if (order.status or "") == "paid" and (
+            max(1, int(order.quantity or 1)) > 1
+            or order.config_names_list
+            or (order.renew_username or "").strip()
+        ):
+            server = (
+                VpnServer.objects.filter(id=order.server_id).first()
+                if order.server_id
+                else None
+            )
+            client = client_for(server)
+            if client.configured:
+                raw_entries = resolve_order_configs(order, client)
+                config_entries = [_config_entry_display(e) for e in raw_entries]
+    except Exception:
+        logger.exception("خواندن وضعیت کانفیگ‌های سفارش %s ناموفق بود", order_id)
+
     ctx = _base_ctx("orders")
     ctx.update(
         {
@@ -695,6 +768,7 @@ def order_detail(request, order_id: int):
             "invoice": invoice,
             "refunds": Refund.objects.filter(order_id=order_id),
             "skip_accounting": AccountingSkip.objects.filter(order_id=order_id).exists(),
+            "config_entries": config_entries,
         }
     )
     return render(request, "panel/order_detail.html", ctx)
@@ -747,6 +821,23 @@ def order_mark_paid(request, order_id: int):
         messages.success(request, f"سفارش #{order_id} تایید و کیف پول کاربر شارژ شد.")
         _notify_admins_order_reviewed(
             order, request.user.get_username(), "تایید شد (شارژ کیف پول)"
+        )
+        next_url = request.POST.get("next") or ""
+        if next_url.startswith("/"):
+            return redirect(next_url)
+        return redirect("panel:order_detail", order_id=order_id)
+
+    if (getattr(order, "kind", "service") or "service") == "volume_topup":
+        from .wordpress_sync import _fulfill_volume_topup
+
+        ok, err = _fulfill_volume_topup(order)
+        if not ok:
+            messages.error(request, err or "افزایش حجم در Marzban ناموفق بود. سفارش تایید نشد.")
+            return redirect("panel:order_detail", order_id=order_id)
+        log_action(request.user.get_username(), "approve", str(order_id), "volume_topup")
+        messages.success(request, f"سفارش #{order_id} تایید و حجم به کانفیگ کاربر اضافه شد.")
+        _notify_admins_order_reviewed(
+            order, request.user.get_username(), "تایید شد (افزایش حجم)"
         )
         next_url = request.POST.get("next") or ""
         if next_url.startswith("/"):
@@ -1245,6 +1336,11 @@ def bot_settings_save(request):
             percent_val = max(0, min(100, int(percent_raw)))
         except ValueError:
             percent_val = 0
+        volume_raw = (request.POST.get("volume_price_per_gb") or "3000").strip()
+        try:
+            volume_val = max(0, int(volume_raw))
+        except ValueError:
+            volume_val = 3000
         data = {
             "shop_enabled": flag("shop_enabled"),
             "maintenance_mode": flag("maintenance_mode"),
@@ -1253,6 +1349,8 @@ def bot_settings_save(request):
             "help_message": (request.POST.get("help_message") or "").strip(),
             "referral_enabled": flag("referral_enabled"),
             "referral_percent": str(percent_val),
+            "guide_button_enabled": flag("guide_button_enabled"),
+            "volume_price_per_gb": str(volume_val),
         }
     elif section == "online":
         data = {

@@ -336,6 +336,11 @@ async def handle_text(update: Update, context) -> None:
     if context.user_data.get("awaiting_config_name") and text not in cancel_set:
         await handle_config_name_text(update, context)
         return
+    if context.user_data.get("awaiting_extra_gb") and text not in cancel_set:
+        from handlers.services import handle_extra_gb_text
+
+        await handle_extra_gb_text(update, context)
+        return
     if context.user_data.get("awaiting_topup_amount") and text not in cancel_set:
         await handle_topup_amount(update, context)
         return
@@ -378,6 +383,8 @@ async def handle_text(update: Update, context) -> None:
 
         clear_buy_state(context)
         context.user_data.pop("awaiting_receipt", None)
+        context.user_data.pop("awaiting_extra_gb", None)
+        context.user_data.pop("addvol_username", None)
         await start(update, context)
         return
     if text == BTN_CANCEL_ORDER or text == BTN_CANCEL:
