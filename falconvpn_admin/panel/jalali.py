@@ -1,12 +1,20 @@
-"""تبدیل تاریخ میلادی به شمسی، بدون وابستگی اضافه."""
+"""تبدیل تاریخ میلادی به شمسی، بدون وابستگی اضافه.
+
+نمایش پنل: همیشه شمسی، ارقام فارسی، چپ‌به‌راست، اول تاریخ بعد ساعت.
+"""
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
+from django.utils.html import format_html
+from django.utils.safestring import SafeString
+
 _DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 _TEHRAN = ZoneInfo("Asia/Tehran")
 _UTC = timezone.utc
+LRI = "\u2066"  # Left-to-Right Isolate
+PDI = "\u2069"  # Pop Directional Isolate
 
 
 def to_jalali(gy: int, gm: int, gd: int) -> tuple[int, int, int]:
@@ -70,22 +78,87 @@ def jalali_month_start(day: date) -> date:
     return date(gy, gm, gd)
 
 
-def _to_tehran(value: datetime) -> datetime:
-    """زمان ذخیره‌شده روی سرور UTC است؛ برای نمایش به ساعت ایران تبدیل می‌شود."""
+def _parse_datetime(value) -> datetime | date | None:
+    """پشتیبانی از datetime/date/timestamp/رشتهٔ SQLite."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, date):
+        return value
+    if isinstance(value, (int, float)):
+        # timestamp مرزیان/یونیکس معمولاً UTC است
+        return datetime.fromtimestamp(float(value), tz=_UTC)
+    text = str(value).strip()
+    if not text:
+        return None
+    for fmt in (
+        "%Y-%m-%d %H:%M:%S.%f",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%dT%H:%M:%S.%f%z",
+        "%Y-%m-%dT%H:%M:%S%z",
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%d",
+    ):
+        try:
+            parsed = datetime.strptime(text.replace("Z", "+0000"), fmt)
+            return parsed
+        except ValueError:
+            continue
+    return None
+
+
+def _to_tehran(value: datetime, *, sqlite_local: bool = True) -> datetime:
+    """زمان نمایش همیشه Asia/Tehran.
+
+    جدول‌های مشترک ربات در SQLite با ``datetime('now','localtime')`` ساعت
+    دیوار تهران را می‌نویسند. Django با ``USE_TZ`` همان مقدار را به‌اشتباه
+    ``+00:00`` برچسب می‌زند؛ اگر ``astimezone`` کنیم ساعت ۳٫۵ جلو می‌افتد.
+    برای این فیلدها ``sqlite_local=True`` (پیش‌فرض) فقط برچسب را به تهران
+    عوض می‌کند. برای timestamp واقعی UTC (مثل انقضای Marzban) باید
+    ``sqlite_local=False`` بگذارید تا تبدیل واقعی انجام شود.
+    """
+    if sqlite_local:
+        return datetime(
+            value.year,
+            value.month,
+            value.day,
+            value.hour,
+            value.minute,
+            value.second,
+            value.microsecond,
+            tzinfo=_TEHRAN,
+        )
     if value.tzinfo is None:
         value = value.replace(tzinfo=_UTC)
     return value.astimezone(_TEHRAN)
 
 
-def format_jalali(value, kind: str = "datetime") -> str:
-    if not value:
+def format_jalali(
+    value,
+    kind: str = "datetime",
+    *,
+    isolate: bool = True,
+    western_digits: bool = False,
+    sqlite_local: bool = True,
+) -> str:
+    """خروجی متنی شمسی.
+
+    - ``datetime``: ۱۴۰۵/۰۹/۱۲ ۱۵:۱۲
+    - ``date``: ۱۴۰۵/۰۹/۱۲
+    - ``short``: ۰۹/۱۲ ۱۵:۱۲
+    - ``day``: ۰۹/۱۲
+
+    با ``isolate=True`` (پیش‌فرض) داخل LRI/PDI قرار می‌گیرد تا در صفحهٔ RTL
+    ترتیب «اول تاریخ، بعد ساعت» حفظ شود.
+    """
+    parsed = _parse_datetime(value)
+    if parsed is None:
         return "—"
-    if isinstance(value, datetime):
-        current = _to_tehran(value)
-    elif isinstance(value, date):
-        current = datetime(value.year, value.month, value.day, tzinfo=_TEHRAN)
+    if isinstance(parsed, datetime):
+        current = _to_tehran(parsed, sqlite_local=sqlite_local)
     else:
-        return str(value)
+        current = datetime(parsed.year, parsed.month, parsed.day, tzinfo=_TEHRAN)
     jy, jm, jd = to_jalali(current.year, current.month, current.day)
     date_text = f"{jy:04d}/{jm:02d}/{jd:02d}"
     clock = f"{current.hour:02d}:{current.minute:02d}"
@@ -97,4 +170,21 @@ def format_jalali(value, kind: str = "datetime") -> str:
         text = f"{jm:02d}/{jd:02d}"
     else:
         text = f"{date_text} {clock}"
-    return text.translate(_DIGITS)
+    if not western_digits:
+        text = text.translate(_DIGITS)
+    if isolate and text and text != "—":
+        return f"{LRI}{text}{PDI}"
+    return text
+
+
+def format_jalali_html(
+    value,
+    kind: str = "datetime",
+    *,
+    sqlite_local: bool = True,
+) -> SafeString | str:
+    """نسخهٔ HTML امن با ``dir=ltr`` برای تمپلیت‌ها و فیلدهای از پیش‌رندر شده."""
+    text = format_jalali(value, kind, isolate=False, sqlite_local=sqlite_local)
+    if not text or text == "—":
+        return text
+    return format_html('<span class="date-ltr" dir="ltr">{}</span>', text)

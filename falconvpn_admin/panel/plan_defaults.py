@@ -43,6 +43,7 @@ DEFAULT_SETTINGS = {
     "referral_enabled": "1",
     "referral_percent": "10",
     "guide_button_enabled": "0",
+    "volume_price_per_gb": "3000",
 }
 
 SETTING_KEYS = list(DEFAULT_SETTINGS.keys())
@@ -117,30 +118,50 @@ VOLUME_PRICE_PER_GB = 3_000
 VOLUME_PRICING_FLAG = "volume_pricing_3000_applied_v1"
 
 
-def apply_volume_pricing_once() -> int:
-    """یک‌بار همهٔ پلن‌های حجمی را روی سیاست ۳٬۰۰۰ تومان/گیگ تنظیم می‌کند.
+def apply_volume_plan_prices(per_gb: int | None = None, *, force: bool = False) -> int:
+    """قیمت همهٔ پلن‌های حجمی را روی ``per_gb × حجم`` تنظیم می‌کند.
 
-    بعد از اجرا یک پرچم در bot_settings ذخیره می‌شود تا تغییرهای بعدی ادمین
-    در هر بار بالا آمدن پنل بازنویسی نشوند. برای اجرای دوبارهٔ دستی، پرچم
-    ``volume_pricing_3000_applied_v1`` را از تنظیمات حذف کنید.
+    اگر ``force=False`` باشد فقط وقتی اجرا می‌شود که پرچم همان نرخ هنوز
+    ثبت نشده باشد (seed اولیه). با ``force=True`` همیشه اعمال می‌شود
+    (ذخیره تنظیمات ادمین).
     """
     from .models import BotSetting, Plan
 
     ensure_plans_table()
     ensure_bot_settings_table()
-    if str(BotSetting.get(VOLUME_PRICING_FLAG, "") or "").strip() == "1":
-        return 0
+    try:
+        rate = int(per_gb if per_gb is not None else BotSetting.get("volume_price_per_gb", VOLUME_PRICE_PER_GB) or VOLUME_PRICE_PER_GB)
+    except (TypeError, ValueError):
+        rate = VOLUME_PRICE_PER_GB
+    rate = max(0, rate)
+    flag = f"volume_pricing_applied_{rate}"
+    if not force:
+        already = str(BotSetting.get(flag, "") or "").strip() == "1"
+        legacy = (
+            rate == VOLUME_PRICE_PER_GB
+            and str(BotSetting.get(VOLUME_PRICING_FLAG, "") or "").strip() == "1"
+        )
+        if already or legacy:
+            return 0
     updated = 0
     for plan in Plan.objects.filter(category="volume"):
         gb = int(plan.data_limit_gb or 0)
         if gb <= 0:
             continue
-        new_price = gb * VOLUME_PRICE_PER_GB
+        new_price = gb * rate
         if int(plan.price or 0) != new_price:
             Plan.objects.filter(id=plan.id).update(price=new_price)
             updated += 1
-    BotSetting.put(VOLUME_PRICING_FLAG, "1")
+    BotSetting.put(flag, "1")
+    if rate == VOLUME_PRICE_PER_GB:
+        BotSetting.put(VOLUME_PRICING_FLAG, "1")
+    BotSetting.put("volume_price_per_gb", str(rate))
     return updated
+
+
+def apply_volume_pricing_once() -> int:
+    """یک‌بار در استارت پنل؛ قیمت تنظیم‌شده (پیش‌فرض ۳٬۰۰۰) را اعمال می‌کند."""
+    return apply_volume_plan_prices(force=False)
 
 
 def ensure_bot_settings_table() -> None:

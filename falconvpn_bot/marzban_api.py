@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 import string
 from datetime import datetime, timedelta
@@ -393,17 +394,19 @@ class MarzbanAPI:
         *,
         data_limit_bytes: int | None = None,
     ) -> tuple[Optional[str], Optional[dict]]:
-        """همیشه کاربر جدید بساز (برای هر سفارش یک یوزر جدا)."""
-        base = (name or "").strip().lower()
-        for attempt in range(retries):
-            if base:
-                suffix = base if attempt == 0 else f"{base}{attempt + 1}"
-            else:
-                suffix = "".join(
-                    secrets.choice(string.ascii_lowercase + string.digits)
-                    for _ in range(4)
-                )
-            username = f"falcon_{user_id}_{suffix}"
+        """همیشه کاربر جدید بساز (برای هر سفارش یک یوزر جدا).
+
+        یوزرنیم Marzban حداکثر ۳۲ کاراکتر است؛ نام سفارشی در صورت نیاز بریده
+        می‌شود و اگر باز هم ساخته نشد، به پسوند تصادفی کوتاه برمی‌گردد.
+        """
+        from utils.helpers import build_marzban_username, marzban_name_prefix
+
+        base = re.sub(r"[^a-z]", "", (name or "").strip().lower())
+        prefix_len = len(marzban_name_prefix(user_id))
+        budget = max(1, 32 - prefix_len)
+
+        async def _try(suffix: str) -> tuple[Optional[str], Optional[dict]]:
+            username = build_marzban_username(user_id, suffix)
             result = await self.create_user(
                 username,
                 data_limit_gb,
@@ -411,9 +414,31 @@ class MarzbanAPI:
                 data_limit_bytes=data_limit_bytes,
             )
             if not result:
-                continue
+                return None, None
             verified = await self.get_user(username)
-            if verified:
+            return (username, verified) if verified else (None, None)
+
+        # ۱) تلاش با نام درخواستی (با جا برای رقم تلاش مجدد)
+        if base:
+            for attempt in range(retries):
+                if attempt == 0:
+                    suffix = base[:budget]
+                else:
+                    num = str(attempt + 1)
+                    keep = max(1, budget - len(num))
+                    suffix = f"{base[:keep]}{num}"
+                username, verified = await _try(suffix)
+                if username and verified:
+                    return username, verified
+
+        # ۲) پسوند تصادفی کوتاه — تضمین ساخت حتی اگر نام سفارشی رد شود
+        for _ in range(retries):
+            suffix = "".join(
+                secrets.choice(string.ascii_lowercase + string.digits)
+                for _ in range(min(4, budget))
+            )
+            username, verified = await _try(suffix)
+            if username and verified:
                 return username, verified
         return None, None
 

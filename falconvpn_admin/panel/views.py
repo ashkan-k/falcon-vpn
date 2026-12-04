@@ -435,13 +435,21 @@ def user_detail(request, user_id: int):
         used = int(data.get("used_traffic") or 0)
         limit = int(data.get("data_limit") or 0)
         expire = data.get("expire")
+        from .jalali import format_jalali_html
+
+        expire_dt = (
+            datetime.fromtimestamp(int(expire), tz=timezone.utc) if expire else None
+        )
         live = {
             "status": data.get("status") or "—",
             "online": bool(data.get("online_at")),
             "used_gb": round(used / (1024 ** 3), 2),
             "limit_gb": round(limit / (1024 ** 3), 2) if limit else None,
             "percent": int(used * 100 / limit) if limit else 0,
-            "expire": datetime.fromtimestamp(int(expire)) if expire else None,
+            "expire": expire_dt,
+            "expire_html": format_jalali_html(expire_dt, sqlite_local=False)
+            if expire_dt
+            else "—",
         }
     ctx = _base_ctx("users")
     ctx.update(
@@ -521,9 +529,20 @@ def orders_list(request):
         qs = qs.filter(status=status)
 
     if q:
-        filters = Q(plan_name__icontains=q)
+        import re as _re
+
+        filters = Q(plan_name__icontains=q) | Q(config_name__icontains=q)
         if q.isdigit():
             filters = filters | Q(id=int(q)) | Q(user_id=int(q))
+        # شماره پیگیری FV-000163 → سفارش #163 و جستجو در جدول فاکتور
+        fv = _re.fullmatch(r"(?i)FV-0*(\d+)", q.strip())
+        if fv:
+            filters = filters | Q(id=int(fv.group(1)))
+        invoice_ids = list(
+            Invoice.objects.filter(number__icontains=q).values_list("order_id", flat=True)[:100]
+        )
+        if invoice_ids:
+            filters = filters | Q(id__in=invoice_ids)
         qs = qs.filter(filters)
 
     if has_receipt == "1":
@@ -638,11 +657,9 @@ def orders_export(request):
     lines = [",".join(headers)]
     for o in orders:
         user = users.get(o.user_id)
-        created_j = format_jalali(o.created_at, "datetime") if o.created_at else ""
-        # اعداد غربی و LTR برای اکسل
         created_j = (
-            created_j.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
-            if created_j
+            format_jalali(o.created_at, "datetime", isolate=False, western_digits=True)
+            if o.created_at
             else ""
         )
         created_date = ""
@@ -653,8 +670,8 @@ def orders_export(request):
             created_date = created_j
         reviewed_j = ""
         if o.reviewed_at:
-            reviewed_j = format_jalali(o.reviewed_at, "datetime").translate(
-                str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")
+            reviewed_j = format_jalali(
+                o.reviewed_at, "datetime", isolate=False, western_digits=True
             )
         method = getattr(o, "display_pay_method", None) or o.payment_method or ""
         lines.append(
@@ -702,13 +719,15 @@ def _config_entry_display(entry: dict) -> dict:
     limit = int(data.get("data_limit") or 0)
     used_gb = round(used / (1024**3), 2)
     limit_gb = round(limit / (1024**3), 2) if limit else 0
+    from .jalali import format_jalali_html
+
     expire_ts = int(data.get("expire") or 0)
-    expire_text = ""
+    expire_text = "—"
     days = None
     if expire_ts:
         try:
             expire_dt = datetime.fromtimestamp(expire_ts, tz=dt_timezone.utc)
-            expire_text = format_jalali(expire_dt)
+            expire_text = format_jalali_html(expire_dt, sqlite_local=False)
             days = max(
                 0,
                 int(math.ceil((expire_ts - datetime.now().timestamp()) / 86400)),
@@ -725,7 +744,7 @@ def _config_entry_display(entry: dict) -> dict:
         "used_gb": used_gb,
         "limit_gb": limit_gb,
         "unlimited": limit == 0,
-        "expire_text": expire_text or "—",
+        "expire_text": expire_text,
         "days": days,
     }
 
@@ -1330,6 +1349,7 @@ def bot_settings_save(request):
 
     data: dict[str, str] = {}
 
+    volume_val: int | None = None
     if section == "general":
         percent_raw = (request.POST.get("referral_percent") or "0").strip()
         try:
@@ -1413,7 +1433,22 @@ def bot_settings_save(request):
 
     BotSetting.put_many(data)
     log_action(request.user.get_username(), "settings", section)
-    messages.success(request, "تنظیمات ذخیره شد و بلافاصله در ربات اعمال می‌شود.")
+    if section == "general" and volume_val is not None:
+        from .plan_defaults import apply_volume_plan_prices
+
+        updated_plans = apply_volume_plan_prices(volume_val, force=True)
+        messages.success(
+            request,
+            "تنظیمات ذخیره شد. "
+            f"قیمت هر گیگابایت: {volume_val:,} تومان"
+            + (
+                f" — قیمت {updated_plans} پلن حجمی به‌روز شد."
+                if updated_plans
+                else " — قیمت پلن‌های حجمی از قبل هماهنگ بود."
+            ),
+        )
+    else:
+        messages.success(request, "تنظیمات ذخیره شد و بلافاصله در ربات اعمال می‌شود.")
     return redirect(f"{reverse('panel:bot_settings')}?tab={section}")
 
 

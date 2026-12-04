@@ -861,7 +861,13 @@ def revenue_series(days: int = 14) -> list[dict]:
     for offset in range(days):
         day = start + timedelta(days=offset)
         amount = totals.get(day, 0)
-        series.append({"label": format_jalali(day, "day"), "amount": amount, "width": int(amount * 100 / peak)})
+        series.append(
+            {
+                "label": format_jalali(day, "day", isolate=False),
+                "amount": amount,
+                "width": int(amount * 100 / peak),
+            }
+        )
     return series
 
 

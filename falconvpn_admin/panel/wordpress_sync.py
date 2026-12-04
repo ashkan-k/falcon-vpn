@@ -185,6 +185,8 @@ def _create_vpns(order: Order, plan: dict) -> tuple[list[tuple[str, str]], str]:
     names = _config_names(order.id, quantity)
     base = names[0] if names else ""
     created: list[tuple[str, str]] = []
+    prefix = f"falcon_{order.user_id}_"
+    budget = max(1, 32 - len(prefix))
     for index in range(quantity):
         if len(names) > 1:
             # برای هر کانفیگ نام مستقل کاربر
@@ -197,8 +199,12 @@ def _create_vpns(order: Order, plan: dict) -> tuple[list[tuple[str, str]], str]:
         result = None
         for attempt in range(5):
             if suffix_base:
-                suffix = suffix_base if attempt == 0 else f"{suffix_base}{attempt + 1}"
-                username = f"falcon_{order.user_id}_{suffix}"
+                if attempt == 0:
+                    suffix = suffix_base[:budget]
+                else:
+                    num = str(attempt + 1)
+                    suffix = f"{suffix_base[: max(1, budget - len(num))]}{num}"
+                username = f"{prefix}{suffix}"[:32]
             else:
                 username = generate_marzban_username(order.user_id)
             result = client.create_user(
@@ -210,6 +216,19 @@ def _create_vpns(order: Order, plan: dict) -> tuple[list[tuple[str, str]], str]:
             if result and client.get_user(username):
                 break
             result = None
+        # اگر نام سفارشی رد شد، با پسوند تصادفی کوتاه دوباره تلاش کن
+        if not result:
+            for _ in range(5):
+                username = generate_marzban_username(order.user_id)
+                result = client.create_user(
+                    username,
+                    plan["data_limit_gb"],
+                    plan["days"],
+                    data_limit_bytes=limit_bytes,
+                )
+                if result and client.get_user(username):
+                    break
+                result = None
         if not result or not username:
             continue
         link = direct_from_result(result, client, username) or ""

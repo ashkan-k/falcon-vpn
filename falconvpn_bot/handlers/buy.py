@@ -20,7 +20,12 @@ from utils.catalog import (
     plan_title,
     plan_volume_label,
 )
-from utils.helpers import random_config_name, sanitize_config_name, user_menu_keyboard
+from utils.helpers import (
+    max_config_name_length,
+    random_config_name,
+    sanitize_config_name,
+    user_menu_keyboard,
+)
 from utils.keyboard import (
     buy_categories_keyboard,
     buy_durations_keyboard,
@@ -367,6 +372,8 @@ async def _ask_config_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     context.user_data["awaiting_config_name"] = True
     context.user_data.pop("config_names", None)
     quantity = max(1, int(context.user_data.get("quantity") or 1))
+    user_id = update.effective_user.id if update.effective_user else 0
+    max_len = max_config_name_length(user_id)
     if quantity > 1:
         text = (
             f"🏷 <b>نام کانفیگ‌ها</b>\n\n"
@@ -375,13 +382,15 @@ async def _ask_config_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             f"<code>ashkan</code>، <code>ashkan2</code> … <code>ashkan{to_fa_digits(quantity)}</code> می‌شود.\n"
             f"۲) <b>{to_fa_digits(quantity)} نام جداگانه</b>، هر خط یا با کاما "
             f"(مثال: <code>ali, reza, sara</code>).\n\n"
-            "هر نام باید ۲ تا ۲۰ حرف انگلیسی (a-z) باشد.\n\n"
+            f"هر نام باید ۲ تا {to_fa_digits(max_len)} حرف انگلیسی (a-z) باشد "
+            f"(سقف Marzban).\n\n"
             "یا دکمه «🎲 نام تصادفی» را بزنید."
         )
     else:
         text = (
             "🏷 <b>نام کانفیگ</b>\n\n"
-            "یک نام انگلیسی برای کانفیگ بنویسید (۲ تا ۲۰ حرف، فقط a-z).\n"
+            f"یک نام انگلیسی برای کانفیگ بنویسید "
+            f"(۲ تا {to_fa_digits(max_len)} حرف، فقط a-z).\n"
             "مثال: <code>ashkan</code>\n\n"
             "⚠️ نامی که قبلاً برای شما ساخته شده، دوباره پذیرفته نمی‌شود.\n\n"
             "یا دکمه «🎲 نام تصادفی» را بزنید."
@@ -449,11 +458,17 @@ async def _first_taken_config_name(
     return None
 
 
-def _parse_config_names(raw: str, quantity: int) -> tuple[list[str] | None, str | None]:
+def _parse_config_names(
+    raw: str,
+    quantity: int,
+    *,
+    user_id: int | None = None,
+) -> tuple[list[str] | None, str | None]:
     """خروجی: (نام‌های معتبر، پیام خطا).
 
     سیاست: برای تعداد بیشتر از یک، کاربر می‌تواند یک نام پایه بفرستد
     (نام‌ها پایه، پایه۲، … می‌شوند) یا دقیقاً به تعداد سرویس‌ها نام جدا بفرستد.
+    طول نام با سقف ۳۲ کاراکتر یوزرنیم Marzban محدود می‌شود.
     """
     tokens = [t for t in re.split(r"[\s,،;]+", (raw or "").strip()) if t]
     if not tokens:
@@ -464,13 +479,19 @@ def _parse_config_names(raw: str, quantity: int) -> tuple[list[str] | None, str 
             f"یا یک نام پایه بفرستید یا دقیقاً {to_fa_digits(quantity)} نام جداگانه "
             f"(هر خط یا با کاما). تعداد نام‌های دریافتی: {to_fa_digits(len(tokens))}",
         )
+    max_len = max_config_name_length(int(user_id or 0)) if user_id else 20
+    # اگر فقط یک نام پایه برای چند سرویس است، برای رقم پسوند جا لازم است
+    if quantity > 1 and len(tokens) == 1:
+        max_len = max_config_name_length(int(user_id or 0), reserve_suffix=len(str(quantity)))
     names: list[str] = []
     for token in tokens:
-        cleaned = sanitize_config_name(token)
+        cleaned = sanitize_config_name(token, max_len=max_len)
         if not cleaned:
             return (
                 None,
-                f"نام «{token}» معتبر نیست. فقط حروف انگلیسی a-z و ۲ تا ۲۰ حرف مجاز است.",
+                f"نام «{token}» معتبر نیست. فقط حروف انگلیسی a-z و "
+                f"۲ تا {to_fa_digits(max_len)} حرف مجاز است "
+                f"(سقف یوزرنیم سرور).",
             )
         names.append(cleaned)
     if len(set(names)) != len(names):
@@ -491,7 +512,11 @@ async def handle_config_name_text(update: Update, context: ContextTypes.DEFAULT_
             return
 
         quantity = max(1, int(context.user_data.get("quantity") or 1))
-        names, error = _parse_config_names(update.message.text or "", quantity)
+        names, error = _parse_config_names(
+            update.message.text or "",
+            quantity,
+            user_id=update.effective_user.id,
+        )
         if not names:
             await update.message.reply_text(
                 f"⚠️ {error}\n\nمثال: <code>ashkan</code>",
@@ -531,13 +556,14 @@ async def handle_config_name_text(update: Update, context: ContextTypes.DEFAULT_
 async def _random_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     await query.answer("🎲 نام تصادفی انتخاب شد")
-    name = random_config_name()
+    max_len = max_config_name_length(update.effective_user.id)
+    name = random_config_name(max_len)
     for _ in range(5):
         if not await _first_taken_config_name(
             context, update.effective_user.id, [name], expand_suffixes=True
         ):
             break
-        name = random_config_name()
+        name = random_config_name(max_len)
     quantity = max(1, int(context.user_data.get("quantity") or 1))
     context.user_data["config_names"] = [name]
     context.user_data["config_name"] = name
@@ -571,19 +597,20 @@ async def finish_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     quantity = 1 if is_renew else max(1, int(context.user_data.get("quantity") or 1))
     unit_price = int(plan.get("price") or 0)
     total = unit_price * quantity
+    max_len = max_config_name_length(user_id)
     requested_names = context.user_data.get("config_names") or []
     if not requested_names:
         raw_single = (context.user_data.get("config_name") or "").strip()
         requested_names = [raw_single] if raw_single else []
     config_names: list[str] = []
     for candidate in requested_names:
-        cleaned = sanitize_config_name(candidate)
+        cleaned = sanitize_config_name(candidate, max_len=max_len)
         if cleaned and cleaned not in config_names:
             config_names.append(cleaned)
     if requested_names and not config_names:
         await _safe_reply(
             update,
-            "نام کانفیگ معتبر نیست. فقط حروف انگلیسی ۲ تا ۲۰ حرف مجاز است.",
+            f"نام کانفیگ معتبر نیست. فقط حروف انگلیسی ۲ تا {to_fa_digits(max_len)} حرف مجاز است.",
         )
         return
     config_name = config_names[0] if config_names else None

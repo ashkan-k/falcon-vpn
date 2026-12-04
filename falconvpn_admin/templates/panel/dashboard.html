@@ -54,7 +54,7 @@
         <div class="bar-item">
           <span class="bar-value">{{ item.amount|toman }}</span>
           <div class="bar" style="height: {{ item.width }}%"></div>
-          <span class="bar-label">{{ item.label }}</span>
+          <span class="bar-label date-ltr" dir="ltr">{{ item.label }}</span>
         </div>
         {% empty %}
         <div class="empty-state">داده‌ای برای نمودار نیست.</div>
@@ -165,7 +165,7 @@
           <td>{{ order.plan_display }}</td>
           <td>{{ order.amount|toman }}</td>
           <td>{% include "panel/includes/order_status.html" with order=order %}</td>
-          <td>{{ order.created_at|jdate }}</td>
+          <td class="col-date">{{ order.created_at|jdate }}</td>
           <td class="col-actions">
             <div class="table-actions">
               <a class="btn-icon-only" href="{% url 'panel:order_detail' order.id %}" title="جزئیات">{% include "panel/includes/action_icons.html" with kind="view" %}</a>

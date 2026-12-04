@@ -715,10 +715,29 @@ async def activate_subscription(
             created.append((renew_username, result))
         else:
             names = _config_names_from_order(order, quantity)
+            from utils.helpers import max_config_name_length
+
             for index in range(quantity):
-                base = names[index] if index < len(names) else config_name
-                if base and len(names) <= index and quantity > 1 and index > 0:
-                    base = f"{config_name}{index + 1}"
+                # چند نام جدا → همان نام‌ها؛ یک نام پایه → base, base2, ...
+                if len(names) > 1:
+                    base = names[index] if index < len(names) else config_name
+                elif names:
+                    root = names[0]
+                    if quantity > 1 and index > 0:
+                        num = str(index + 1)
+                        keep = max_config_name_length(user_id, reserve_suffix=len(num))
+                        base = f"{root[:keep]}{num}"
+                    else:
+                        base = root[: max_config_name_length(user_id)]
+                else:
+                    root = config_name
+                    if root and quantity > 1 and index > 0:
+                        num = str(index + 1)
+                        keep = max_config_name_length(user_id, reserve_suffix=len(num))
+                        base = f"{root[:keep]}{num}"
+                    else:
+                        base = root
+                # اگر نام خالی/خیلی‌بلند باشد create_fresh_user کوتاه/تصادفی می‌سازد
                 username, result = await marzban.create_fresh_user(
                     user_id,
                     plan["data_limit_gb"],

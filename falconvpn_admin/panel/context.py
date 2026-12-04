@@ -28,7 +28,7 @@ def panel_flags(request):
     now = datetime.now(_TEHRAN)
     return {
         "is_manager": bool(user and is_manager(user)),
-        "today_jalali": format_jalali(now, "date"),
+        "today_jalali": format_jalali(now, "date", isolate=False),
         "today_weekday": _WEEKDAYS[now.weekday()],
         "nav_pending": pending,
         "nav_receipts": receipts,

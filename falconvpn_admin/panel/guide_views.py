@@ -139,12 +139,16 @@ def service_guide(request, token: str):
         "days": str(days).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
         if days is not None
         else "—",
-        "expire_text": format_jalali(expire_dt) if expire_dt else "—",
+        "expire_text": (
+            format_jalali(expire_dt, isolate=False, sqlite_local=False) if expire_dt else "—"
+        ),
         "plan_name": plan.name if plan else (order.plan_name if order else "سرویس فعلی"),
         "location": location,
         "link": direct_link or "",
         "qr": _qr_data_uri(direct_link) if direct_link else "",
         "support": "FalconVPN_Support",
-        "refreshed": format_jalali(datetime.now(tz=TEHRAN)),
+        "refreshed": format_jalali(
+            datetime.now(tz=TEHRAN), isolate=False, sqlite_local=False
+        ),
     }
     return render(request, "guide/service.html", context)

@@ -62,7 +62,7 @@
               <td dir="ltr">{% if entry.username %}<a href="{% url 'panel:user_detail' order.user_id %}">{{ entry.username }}</a>{% else %}—{% endif %}</td>
               <td>{% if entry.found %}{{ entry.status_label }}{% else %}<span class="text-muted">در سرور پیدا نشد</span>{% endif %}</td>
               <td>{% if entry.found %}{% if entry.unlimited %}♾ نامحدود{% else %}{{ entry.used_gb }} از {{ entry.limit_gb }} گیگ{% endif %}{% else %}—{% endif %}</td>
-              <td>{{ entry.expire_text }}</td>
+              <td>{% if entry.expire_text %}{{ entry.expire_text|safe }}{% else %}—{% endif %}</td>
               <td>{% if entry.days == None %}—{% else %}{{ entry.days|fa }} روز{% endif %}</td>
             </tr>
             {% endfor %}

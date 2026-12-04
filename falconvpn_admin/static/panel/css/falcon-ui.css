@@ -2291,12 +2291,26 @@ a.tab-item.active, a.tab-item.active:hover { color: #fff; opacity: 1; }
 /* تاریخ شمسی همیشه چپ‌به‌راست: اول تاریخ، بعد ساعت */
 .date-ltr,
 td .date-ltr,
-.detail-value .date-ltr {
-  direction: ltr;
+.detail-value .date-ltr,
+.col-date,
+.col-date .date-ltr,
+.bubble-time .date-ltr,
+.receipt-meta .date-ltr,
+.bar-label.date-ltr,
+.fv-today.date-ltr,
+.topbar-date .date-ltr {
+  direction: ltr !important;
   unicode-bidi: isolate;
   display: inline-block;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
+  text-align: left;
+}
+.col-date {
+  direction: ltr !important;
+  unicode-bidi: isolate;
+  text-align: left !important;
+  white-space: nowrap;
 }
 
 .btn-icon {

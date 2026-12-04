@@ -16,9 +16,9 @@ _DIRECT_SCHEMES = ("vless://", "vmess://", "trojan://", "ss://", "hy2://", "hyst
 
 
 def generate_marzban_username(user_id: int) -> str:
-    """ساخت یک نام کاربری یکتا برای Marzban"""
+    """ساخت یک نام کاربری یکتا برای Marzban (حداکثر ۳۲ کاراکتر)."""
     suffix = "".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(4))
-    return f"falcon_{user_id}_{suffix}"
+    return build_marzban_username(user_id, suffix)
 
 
 _RANDOM_WORDS = (
@@ -56,28 +56,51 @@ _RANDOM_WORDS = (
 )
 
 
-def random_config_name() -> str:
-    """یک نام انگلیسی خوانا و معتبر برای کانفیگ (فقط حروف a-z، ۲ تا ۲۰ حرف).
+# سقف یوزرنیم Marzban: ۳ تا ۳۲ کاراکتر (a-z, 0-9, _)
+MARZBAN_USERNAME_MAX = 32
 
-    قبلاً عدد دو رقمی به انتها اضافه می‌شد و چون سیاست نام کانفیگ فقط حروف
-    انگلیسی را می‌پذیرد، همان نام تصادفی هم رد می‌شد. حالا خروجی همیشه با
-    ``sanitize_config_name`` سازگار است.
+
+def marzban_name_prefix(user_id: int) -> str:
+    return f"falcon_{int(user_id)}_"
+
+
+def max_config_name_length(user_id: int, *, reserve_suffix: int = 2) -> int:
+    """حداکثر طول نام سفارشی تا یوزرنیم نهایی از ۳۲ کاراکتر Marzban رد نشود.
+
+    ``reserve_suffix`` برای رقم‌های تعداد/تلاش مجدد (مثلاً name2) جا می‌گذارد.
     """
+    room = MARZBAN_USERNAME_MAX - len(marzban_name_prefix(user_id)) - max(0, int(reserve_suffix))
+    return max(2, min(20, room))
+
+
+def build_marzban_username(user_id: int, suffix: str) -> str:
+    """یوزرنیم Marzban را با برش امن پسوند تا سقف ۳۲ کاراکتر می‌سازد."""
+    prefix = marzban_name_prefix(user_id)
+    budget = max(0, MARZBAN_USERNAME_MAX - len(prefix))
+    cleaned = re.sub(r"[^a-z0-9_]", "", (suffix or "").strip().lower())[:budget]
+    return f"{prefix}{cleaned}"
+
+
+def random_config_name(max_len: int = 12) -> str:
+    """یک نام انگلیسی خوانا و معتبر برای کانفیگ (فقط حروف a-z).
+
+    پیش‌فرض کوتاه‌تر از ۲۰ است تا با پیشوند ``falcon_{telegram_id}_``
+    از سقف ۳۲ کاراکتر Marzban رد نشود.
+    """
+    limit = max(2, min(20, int(max_len or 12)))
     first = secrets.choice(_RANDOM_WORDS)
     second = secrets.choice([w for w in _RANDOM_WORDS if w != first])
     name = f"{first}{second}"
-    # یک حرف تصادفی برای کاهش احتمال تکرار، بدون رد شدن از سقف ۲۰ حرف
-    if len(name) < 20:
+    if len(name) < limit:
         name += secrets.choice(string.ascii_lowercase)
-    return name[:20]
+    return name[:limit]
 
 
-def sanitize_config_name(raw: str) -> str | None:
+def sanitize_config_name(raw: str, *, max_len: int = 20) -> str | None:
     """نام کانفیگ: فقط حروف انگلیسی a-z، بدون عدد و فارسی و نماد."""
-    import re
-
+    limit = max(2, min(20, int(max_len or 20)))
     text = (raw or "").strip().lower()
-    if not text or not re.fullmatch(r"[a-z]{2,20}", text):
+    if not text or not re.fullmatch(rf"[a-z]{{2,{limit}}}", text):
         return None
     # «trial» نام رزرو شده برای سرویس تست رایگان است (برای جلوگیری از اشتباه در شناسایی)
     if text.startswith("trial"):

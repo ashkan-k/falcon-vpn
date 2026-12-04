@@ -49,10 +49,14 @@ def pick_direct_link(user_data: dict | None) -> str | None:
 
 
 def generate_marzban_username(user_id: int) -> str:
+    """یوزرنیم تصادفی با سقف ۳۲ کاراکتر Marzban."""
+    prefix = f"falcon_{int(user_id)}_"
+    budget = max(1, 32 - len(prefix))
     suffix = "".join(
-        secrets.choice(string.ascii_lowercase + string.digits) for _ in range(4)
+        secrets.choice(string.ascii_lowercase + string.digits)
+        for _ in range(min(4, budget))
     )
-    return f"falcon_{user_id}_{suffix}"
+    return f"{prefix}{suffix}"[:32]
 
 
 class SyncMarzban:

@@ -24,7 +24,7 @@
       <div class="form-group"><div class="flex items-center justify-between"><label class="form-label mb-0">فروش فعال</label><label class="toggle"><input type="checkbox" name="shop_enabled" value="1" {% if cfg.shop_enabled == '1' %}checked{% endif %}><span class="slider"></span></label></div></div>
       <div class="form-group"><div class="flex items-center justify-between"><label class="form-label mb-0">حالت تعمیر</label><label class="toggle"><input type="checkbox" name="maintenance_mode" value="1" {% if cfg.maintenance_mode == '1' %}checked{% endif %}><span class="slider"></span></label></div></div>
       <div class="form-group"><label class="form-label">پیام تعمیرات</label><textarea class="form-textarea" name="maintenance_message" rows="3">{{ cfg.maintenance_message }}</textarea></div>
-      <div class="form-group"><label class="form-label">قیمت هر گیگابایت (پلن‌های حجمی)</label><input class="form-input" name="volume_price_per_gb" type="number" min="0" value="{{ cfg.volume_price_per_gb }}" dir="ltr"><small class="text-muted">پیش‌فرض ۳٬۰۰۰ تومان. تغییر این مقدار فقط روی پلن‌های جدید یا بعد از اعمال دکمهٔ «اعمال قیمت حجمی» اعمال می‌شود.</small></div>
+      <div class="form-group"><label class="form-label">قیمت هر گیگابایت (پلن‌های حجمی)</label><input class="form-input" name="volume_price_per_gb" type="number" min="0" value="{{ cfg.volume_price_per_gb }}" dir="ltr"><small class="text-muted">پیش‌فرض ۳٬۰۰۰ تومان. با ذخیره، قیمت همهٔ پلن‌های حجمی فعال به‌صورت «حجم × این نرخ» بلافاصله به‌روز می‌شود و در ربات اعمال می‌گردد.</small></div>
     </div>
     <div class="settings-section">
       <h3>نمایش در ربات</h3>

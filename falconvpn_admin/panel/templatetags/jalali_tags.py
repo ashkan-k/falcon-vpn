@@ -1,8 +1,7 @@
 from django import template
 from django.utils.html import format_html
-from django.utils.safestring import mark_safe
 
-from panel.jalali import _DIGITS, format_jalali
+from panel.jalali import _DIGITS, format_jalali, format_jalali_html
 from panel.labels import (
     action_label,
     payment_method_label,
@@ -18,10 +17,8 @@ register = template.Library()
 
 @register.filter(name="jdate")
 def jdate(value, kind="datetime"):
-    text = format_jalali(value, kind or "datetime")
-    if not text or text == "—":
-        return text
-    return format_html('<span class="date-ltr" dir="ltr">{}</span>', text)
+    """تاریخ شمسی LTR؛ اول تاریخ، بعد ساعت."""
+    return format_jalali_html(value, kind or "datetime")
 
 
 @register.filter(name="toman")

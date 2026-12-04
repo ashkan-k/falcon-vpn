@@ -102,10 +102,25 @@ class FakeMarzban:
         return self.users[username]
 
     async def create_fresh_user(self, user_id, gb, days, name=None, **kwargs):
-        base = (name or "").strip().lower() or "rand"
-        for attempt in range(8):
-            suffix = base if attempt == 0 else f"{base}{attempt + 1}"
-            username = f"falcon_{user_id}_{suffix}"
+        from utils.helpers import build_marzban_username, marzban_name_prefix
+
+        base = "".join(ch for ch in (name or "").strip().lower() if ch.isalpha())
+        budget = max(1, 32 - len(marzban_name_prefix(user_id)))
+        # نام سفارشی (با برش تا ۳۲) سپس تصادفی
+        candidates: list[str] = []
+        if base:
+            for attempt in range(8):
+                if attempt == 0:
+                    candidates.append(base[:budget])
+                else:
+                    num = str(attempt + 1)
+                    candidates.append(f"{base[: max(1, budget - len(num))]}{num}")
+        for _ in range(8):
+            candidates.append("".join(__import__("secrets").choice("abcdefghijkm") for _ in range(min(4, budget))))
+        for suffix in candidates:
+            username = build_marzban_username(user_id, suffix)
+            if len(username) > 32:
+                continue
             result = await self.create_user(username, gb, days, **kwargs)
             if result:
                 return username, result
@@ -282,6 +297,32 @@ def test_random_name_always_sanitizes():
         assert name.isalpha() and name.islower()
 
 
+def test_long_config_name_rejected_for_telegram_id():
+    """نام ۱۸ حرفی با telegram_id بلند از سقف ۳۲ کاراکتر Marzban رد می‌شود."""
+    from utils.helpers import build_marzban_username, max_config_name_length
+
+    uid = 380721617
+    max_len = max_config_name_length(uid)
+    assert max_len <= 15
+    long_name = "uhjkdsfhgjkfhdkgdg"  # ۱۸ حرف — همان باگ واقعی سفارش ۱۶۶
+    assert len(long_name) > max_len
+    names, err = _parse_config_names(
+        f"qwhwqewqewqe\n{long_name}", 2, user_id=uid
+    )
+    assert names is None
+    assert err
+    # ساخت امن یوزرنیم حتی اگر نام بلند باشد
+    username = build_marzban_username(uid, long_name)
+    assert len(username) <= 32
+    assert username.startswith(f"falcon_{uid}_")
+
+
+def test_short_dual_names_accepted_for_telegram_id():
+    names, err = _parse_config_names("ashkandddd\nashkanwww", 2, user_id=380721617)
+    assert err is None
+    assert names == ["ashkandddd", "ashkanwww"]
+
+
 @pytest.mark.asyncio
 async def test_taken_name_detects_suffix_collision():
     """اگر base2 قبلاً ساخته شده باشد، نام پایه single هم رد می‌شود."""
@@ -312,20 +353,22 @@ async def test_activation_quantity_2_sends_separate_qr_per_config():
     ok = await activate_subscription(ctx, USER_ID, 161)
     assert ok is True
 
-    # دو کانفیگ مجزا با نام‌های متفاوت ساخته شده
+    # دو کانفیگ مجزا؛ نام پایه ممکن است برای سقف ۳۲ کاراکتر کوتاه شود
     assert len(marzban.created) == 2
-    assert marzban.created[0] == f"falcon_{USER_ID}_dsgfjdjgfdlgdfg"
-    assert marzban.created[1] == f"falcon_{USER_ID}_dsgfjdjgfdlgdfg2"
+    assert marzban.created[0].startswith(f"falcon_{USER_ID}_")
+    assert marzban.created[1].startswith(f"falcon_{USER_ID}_")
+    assert marzban.created[0] != marzban.created[1]
+    assert all(len(u) <= 32 for u in marzban.created)
 
     # برای هر کانفیگ یک QR جداگانه
     assert len(bot.photos) == 2
     captions = [p["caption"] for p in bot.photos]
-    assert any("dsgfjdjgfdlgdfg" in c for c in captions)
-    assert any("dsgfjdjgfdlgdfg2" in c for c in captions)
+    assert any(marzban.created[0] in c for c in captions)
+    assert any(marzban.created[1] in c for c in captions)
 
     # متن هر کانفیگ جداگانه + یک پیام جمع‌بندی
     texts = [m["text"] for m in bot.messages]
-    assert any("dsgfjdjgfdlgdfg2" in t for t in texts)
+    assert any(marzban.created[1] in t for t in texts)
     assert any("سرویس‌های شما فعال شد" in t or "فعال شد" in t for t in texts)
     # هیچ پیامی هر دو لینک را یک‌جا نفرستاده
     assert not any(t.count("vless://") > 1 for t in texts)
@@ -351,6 +394,30 @@ async def test_activation_quantity_3_explicit_names():
         [f"falcon_{USER_ID}_ali", f"falcon_{USER_ID}_reza", f"falcon_{USER_ID}_sara"]
     )
     assert len(bot.photos) == 3
+
+
+@pytest.mark.asyncio
+async def test_activation_long_second_name_still_creates_two():
+    """باگ سفارش ۱۶۶: نام دوم خیلی بلند → قبلاً فقط یکی ساخته می‌شد؛ حالا هر دو."""
+    marzban = FakeMarzban()
+    bot = FakeBot()
+    order = _order(
+        id=166,
+        quantity=2,
+        amount=120_000,
+        config_name="qwhwqewqewqe",
+        config_names=json.dumps(
+            ["qwhwqewqewqe", "uhjkdsfhgjkfhdkgdg"], ensure_ascii=False
+        ),
+    )
+    db = FakeDB(order, _plan())
+    ctx = _ctx(bot, db, marzban)
+
+    ok = await activate_subscription(ctx, USER_ID, 166)
+    assert ok is True
+    assert len(marzban.created) == 2
+    assert all(len(u) <= 32 for u in marzban.created)
+    assert len(bot.photos) == 2
 
 
 @pytest.mark.asyncio

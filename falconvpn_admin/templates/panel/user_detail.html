@@ -100,7 +100,7 @@
           <div class="sub-usage">
             <div class="usage-label"><span>مصرف</span><span>{{ live.used_gb }} / {% if live.limit_gb %}{{ live.limit_gb }}{% else %}نامحدود{% endif %} گیگ</span></div>
             <div class="progress-bar"><div class="progress-fill {% if live.percent > 90 %}danger{% elif live.percent > 70 %}warning{% endif %}" style="width:{{ live.percent }}%"></div></div>
-            <div class="usage-label" style="margin-top:10px"><span>انقضا</span><span>{% if live.expire %}{{ live.expire|jdate }}{% else %}—{% endif %}</span></div>
+            <div class="usage-label" style="margin-top:10px"><span>انقضا</span><span>{% if live.expire_html %}{{ live.expire_html|safe }}{% else %}—{% endif %}</span></div>
           </div>
         </div>
         <div class="action-bar">
