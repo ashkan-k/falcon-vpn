@@ -47,6 +47,8 @@
 | ربات `/root/falcon-bot` | ۲۰ | `handlers/admin.py`، `handlers/services.py`، `handlers/shop.py`، `handlers/dashboard.py`، `handlers/commerce.py`، `handlers/buy.py`، `database.py`، `utils/helpers.py`، `utils/keyboard.py`، `config.py` و بقیه |
 
 > تعداد ۱۸۳ فایل پنل شامل فایل‌های استاتیک و قالب‌هایی است که هش آن‌ها به‌دلیل تفاوت خط‌پایان/نسخه محلی با سرور متفاوت بود؛ فایل جدیدی اضافه نشد (`new: 0`).
+>
+> در استقرار مجدد ۲۰۲۶-۱۲-۰۵، پس از `git pull` تا `6cf8fea`، تعداد فایل‌های تغییرکرده `admin_delta=29` و `bot_delta=20` بود (۶ فایل جدید ربات: `handlers/buy.py`، `handlers/payments.py`، `handlers/services.py`، `handlers/trial.py`، `utils/catalog.py`، `utils/guide_link.py`).
 
 ---
 
