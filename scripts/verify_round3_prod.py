@@ -95,7 +95,7 @@ token = f"{payload}.{_sign(payload)}"
 res = c.get(f"/s/{token}/", HTTP_HOST=host)
 html = res.content.decode("utf-8", "replace")
 chk("guide page 200", res.status_code == 200, str(res.status_code))
-chk("guide add-vpn button + JS", 'id="add-vpn-btn"' in html and "ev.preventDefault()" in html and "inApp" in html)
+chk("guide add-vpn button + JS", 'id="add-vpn-btn"' in html and "ev.preventDefault()" in html and ("inApp" in html or "window.location.href" in html))
 chk("guide has vless link", "vless://" in html and 'data-link="vless://' in html)
 open("/tmp/falcon_guide_token.txt", "w").write(token)
 

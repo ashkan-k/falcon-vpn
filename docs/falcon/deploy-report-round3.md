@@ -1,9 +1,11 @@
 # گزارش استقرار راند سوم — Falcon VPN
 
-**تاریخ استقرار:** ۱۱ آذر ۱۴۰۵ (2026-12-02 11:59 UTC)
+**آخرین استقرار:** ۱۴ آذر ۱۴۰۵ (2026-12-05 05:49 UTC) — استقرار کامل پس از `git pull`
+**استقرار اولیه راند سوم:** ۱۱ آذر ۱۴۰۵ (2026-12-02 11:59 UTC)
 **سرور:** `root@76.13.146.52`
 **مسیرها:** پنل `/opt/falcon-admin` · ربات `/root/falcon-bot` · دیتابیس `/root/data/bot.db`
-**نسخه بکاپ:** `20261202_115857`
+**نسخه بکاپ آخرین استقرار:** `20261205_054915`
+**نسخه بکاپ استقرار اولیه:** `20261202_115857`
 
 ---
 
@@ -26,10 +28,14 @@
 
 | مورد | مسیر |
 |---|---|
-| کد پنل | `/opt/falcon-admin-backups/pre_20261202_115857.tgz` |
-| کد ربات | `/root/falcon-bot-backups/pre_20261202_115857.tgz` |
-| دیتابیس | `/root/db-backups/bot_20261202_115857.db` |
+| کد پنل (آخرین استقرار) | `/opt/falcon-admin-backups/pre_20261205_054915.tgz` |
+| کد ربات (آخرین استقرار) | `/root/falcon-bot-backups/pre_20261205_054915.tgz` |
+| دیتابیس (آخرین استقرار) | `/root/db-backups/bot_20261205_054915.db` |
+| کد پنل (استقرار اولیه) | `/opt/falcon-admin-backups/pre_20261202_115857.tgz` |
+| کد ربات (استقرار اولیه) | `/root/falcon-bot-backups/pre_20261202_115857.tgz` |
+| دیتابیس (استقرار اولیه) | `/root/db-backups/bot_20261202_115857.db` |
 | env پنل (قبل از افزودن NOTIFY_IDS) | `/root/falcon-admin.env.backup.20261202_120*` |
+| کانفیگ Apache (قبل از افزودن route /s/) | `/root/site-le-ssl.conf.bak-*` |
 
 ---
 
@@ -147,7 +153,51 @@ systemctl is-active falcon-admin falcon-bot apache2
 
 ---
 
-## ۸) وضعیت نهایی
+## ۸) استقرار مجدد پس از `git pull` (۲۰۲۶-۱۲-۰۵)
+
+### علت دیده‌شدن منوی قدیمی
+- کد مستقرشده منوی قدیمی («تیکت»، «خرید اشتراک») را نداشت؛ منوی جدید در `utils/keyboard.py` و `handlers/start.py` بود. سرویس ربات تا قبل از این استقرار با نسخهٔ قدیمی در حال اجرا بود و کیبورد قبلی هم در تلگرام برای کاربر کش شده بود.
+- دو تنظیم خارج از کد نیز روی سرور از بین رفته بودند و دستی بازگردانده شدند:
+  1. `ADMIN_IDS` و `NOTIFY_IDS` در `/opt/falcon-admin/.env` (اعلان ادمین پنل)
+  2. مسیر Apache برای `/s/` به gunicorn پنل (بدون آن صفحه راهنما روی HTTPS خطای 404 می‌داد)
+
+### مراحل انجام‌شده
+1. `git fetch --all --prune` و `git pull --ff-only origin master` → HEAD: `6cf8fea`
+2. اجرای `scripts/deploy_prod.py --apply` با venv پنل → `DEPLOY_OK`
+3. بازگرداندن `ADMIN_IDS` و `NOTIFY_IDS` از env ربات به env پنل و ری‌استارت `falcon-admin`
+4. افزودن route زیر به vhost و `apache2ctl configtest` + reload:
+
+```apache
+ProxyPass /s/ http://127.0.0.1:8011/s/
+ProxyPassReverse /s/ http://127.0.0.1:8011/s/
+```
+
+بکاپ کانفیگ Apache: `/root/site-le-ssl.conf.bak-*`
+
+### نتیجه بررسی زنده
+```text
+falcon-admin=active
+falcon-bot=active
+apache2=active
+ADMIN_IDS 2
+NOTIFY_IDS 2
+live_guide_http=200
+live_guide_has_add_button=yes
+live_guide_has_data_link=yes
+live_guide_has_prevent_default=yes
+panel_login_http=200
+```
+
+- فقط یک نمونه ربات در حال اجراست: PID `37907` با `WorkingDirectory=/root/falcon-bot`
+- بدون webhook و بدون خطای `Conflict` در لاگ ربات
+- منوی جدید: «تست رایگان»، «خرید سرویس»، «سرویس‌های من»، «داشبورد من»، «کیف پول و دعوت»، «پشتیبانی»، «راهنما»، «پنل ادمین» — بدون «تیکت»
+- تست‌ها: `52 passed` در ربات و `manage.py check` بدون خطا
+
+> کیبورد قبلی در تلگرام تا ارسال پیام جدید باقی می‌ماند؛ برای دیدن منوی جدید یک‌بار `/start` بزنید.
+
+---
+
+## ۹) وضعیت نهایی
 
 ✅ همه ۱۰ مورد ربات و تغییرات پنل روی سرور مستقر شدند.
 ✅ دیتابیس مهاجرت خودکار را بدون خطا انجام داد.
