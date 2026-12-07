@@ -551,26 +551,69 @@ def discount_toggle(request, code_id: int):
     return redirect("panel:discounts")
 
 
+def _server_form_payload(request) -> dict:
+    return {
+        "name": (request.POST.get("name") or "").strip(),
+        "location": (request.POST.get("location") or "").strip(),
+        "api_url": (request.POST.get("api_url") or "").strip(),
+        "username": (request.POST.get("username") or "").strip(),
+        "password": (request.POST.get("password") or "").strip(),
+        "inbound_tag": (request.POST.get("inbound_tag") or "VLESS_REALITY_443").strip(),
+        "is_default": request.POST.get("is_default") == "1",
+        "is_active": request.POST.get("is_active") == "1",
+    }
+
+
 @manager_required
 def servers(request):
     ensure_panel_defaults()
+    edit_id = request.GET.get("edit")
+    editing = None
+    if edit_id and str(edit_id).isdigit():
+        editing = VpnServer.objects.filter(id=int(edit_id)).first()
+
     if request.method == "POST":
-        VpnServer.objects.create(
-            name=(request.POST.get("name") or "").strip(),
-            location=(request.POST.get("location") or "").strip(),
-            api_url=(request.POST.get("api_url") or "").strip(),
-            username=(request.POST.get("username") or "").strip(),
-            password=(request.POST.get("password") or "").strip(),
-            inbound_tag=(request.POST.get("inbound_tag") or "VLESS_REALITY_443").strip(),
-            is_default=request.POST.get("is_default") == "1",
+        payload = _server_form_payload(request)
+        edit_server_id = (request.POST.get("server_id") or "").strip()
+        if edit_server_id.isdigit():
+            row = get_object_or_404(VpnServer, id=int(edit_server_id))
+            if not payload["password"]:
+                payload["password"] = row.password
+            for key, value in payload.items():
+                setattr(row, key, value)
+            row.save()
+            if row.is_default:
+                VpnServer.objects.exclude(id=row.id).update(is_default=False)
+                row.is_active = True
+                row.save(update_fields=["is_active"])
+            log_action(request.user.get_username(), "server_update", row.name)
+            messages.success(request, "سرور به‌روز شد.")
+            return redirect("panel:servers")
+
+        if not payload["password"]:
+            messages.error(request, "رمز پنل مرزبان الزامی است.")
+            return redirect("panel:servers")
+        row = VpnServer.objects.create(
+            name=payload["name"],
+            location=payload["location"],
+            api_url=payload["api_url"],
+            username=payload["username"],
+            password=payload["password"],
+            inbound_tag=payload["inbound_tag"],
+            is_default=payload["is_default"],
             is_active=True,
         )
-        if request.POST.get("is_default") == "1":
-            VpnServer.objects.exclude(name=request.POST.get("name")).update(is_default=False)
-        log_action(request.user.get_username(), "server_create", request.POST.get("name") or "")
+        if row.is_default:
+            VpnServer.objects.exclude(id=row.id).update(is_default=False)
+        log_action(request.user.get_username(), "server_create", row.name)
         messages.success(request, "سرور اضافه شد. اگر بیش از یک سرور فعال باشد، ربات لوکیشن را می‌پرسد.")
         return redirect("panel:servers")
-    return render(request, "panel/servers.html", _page("servers", "سرورها", {"servers": VpnServer.objects.all()}))
+
+    return render(
+        request,
+        "panel/servers.html",
+        _page("servers", "سرورها", {"servers": VpnServer.objects.all(), "editing": editing}),
+    )
 
 
 @manager_required
@@ -578,6 +621,36 @@ def servers(request):
 def server_default(request, server_id: int):
     VpnServer.objects.update(is_default=False)
     VpnServer.objects.filter(id=server_id).update(is_default=True, is_active=True)
+    log_action(request.user.get_username(), "server_default", str(server_id))
+    return redirect("panel:servers")
+
+
+@manager_required
+@require_POST
+def server_toggle(request, server_id: int):
+    row = get_object_or_404(VpnServer, id=server_id)
+    if row.is_default and row.is_active:
+        messages.error(request, "سرور پیش‌فرض را نمی‌توان خاموش کرد. اول سرور دیگری را پیش‌فرض کنید.")
+        return redirect("panel:servers")
+    row.is_active = not row.is_active
+    if not row.is_active:
+        row.is_default = False
+    row.save(update_fields=["is_active", "is_default"])
+    log_action(request.user.get_username(), "server_toggle", f"{row.name}:{int(row.is_active)}")
+    return redirect("panel:servers")
+
+
+@manager_required
+@require_POST
+def server_delete(request, server_id: int):
+    row = get_object_or_404(VpnServer, id=server_id)
+    if row.is_default:
+        messages.error(request, "سرور پیش‌فرض را حذف نکنید. اول سرور دیگری را پیش‌فرض کنید.")
+        return redirect("panel:servers")
+    name = row.name
+    row.delete()
+    log_action(request.user.get_username(), "server_delete", name)
+    messages.success(request, "سرور حذف شد.")
     return redirect("panel:servers")
 
 

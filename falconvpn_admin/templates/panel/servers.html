@@ -9,19 +9,19 @@
 </div>
 <div class="info-callout mb-24">
   <strong>این صفحه چه کاری می‌کند؟</strong>
-  <p>اینجا مشخص می‌کنید ربات سفارش‌ها را روی کدام پنل Marzban بسازد. سرور پیش‌فرض برای فروش عادی استفاده می‌شود. اگر فقط یک سرور دارید همان کافی است.</p>
+  <p>اینجا مشخص می‌کنید ربات سفارش‌ها را روی کدام پنل Marzban بسازد. سرور پیش‌فرض برای فروش عادی استفاده می‌شود. اگر فقط یک سرور فعال دارید، ربات لوکیشن نمی‌پرسد.</p>
 </div>
 <div class="card mb-24">
   <div class="table-wrapper">
     <table class="data-table data-table-auto">
       <colgroup>
-        <col style="width:8%">
+        <col style="width:6%">
         <col style="width:14%">
         <col style="width:12%">
-        <col style="width:28%">
-        <col style="width:16%">
+        <col style="width:24%">
+        <col style="width:14%">
         <col style="width:12%">
-        <col style="width:10%">
+        <col style="width:18%">
       </colgroup>
       <thead>
         <tr>
@@ -42,9 +42,14 @@
           <td>{{ s.location }}</td>
           <td dir="ltr">{{ s.api_url }}</td>
           <td dir="ltr">{{ s.inbound_tag }}</td>
-          <td>{% if s.is_default %}<span class="badge badge-success">پیش‌فرض فروش</span>{% elif s.is_active %}<span class="badge badge-info">فعال</span>{% else %}<span class="badge badge-muted">خاموش</span>{% endif %}</td>
+          <td>
+            {% if s.is_default %}<span class="badge badge-success">پیش‌فرض فروش</span>
+            {% elif s.is_active %}<span class="badge badge-info">فعال</span>
+            {% else %}<span class="badge badge-muted">خاموش</span>{% endif %}
+          </td>
           <td class="col-actions">
             <div class="table-actions">
+              <a class="btn-icon-only" href="{% url 'panel:servers' %}?edit={{ s.id }}" title="ویرایش">{% include "panel/includes/action_icons.html" with kind="edit" %}</a>
               {% if not s.is_default %}
               <form method="post" action="{% url 'panel:server_default' s.id %}" data-swal-confirm="این سرور پیش‌فرض فروش شود؟">{% csrf_token %}
                 <button class="btn-icon-only success" type="submit" title="تنظیم پیش‌فرض">{% include "panel/includes/action_icons.html" with kind="check" %}</button>
@@ -52,6 +57,12 @@
               {% else %}
               <span class="btn-icon-only" title="سرور پیش‌فرض فعلی" style="cursor:default;opacity:.55">{% include "panel/includes/action_icons.html" with kind="check" %}</span>
               {% endif %}
+              <form method="post" action="{% url 'panel:server_toggle' s.id %}">{% csrf_token %}
+                <button class="btn-icon-only {% if s.is_active %}warn{% else %}success{% endif %}" type="submit" title="{% if s.is_active %}خاموش{% else %}روشن{% endif %}">{% include "panel/includes/action_icons.html" with kind="power" %}</button>
+              </form>
+              <form method="post" action="{% url 'panel:server_delete' s.id %}" data-swal-confirm="سرور «{{ s.name }}» حذف شود؟">{% csrf_token %}
+                <button class="btn-icon-only danger" type="submit" title="حذف">{% include "panel/includes/action_icons.html" with kind="delete" %}</button>
+              </form>
             </div>
           </td>
         </tr>
@@ -61,22 +72,29 @@
   </div>
 </div>
 <div class="card">
-  <div class="card-header"><span class="card-title">سرور جدید</span></div>
+  <div class="card-header">
+    <span class="card-title">{% if editing %}ویرایش سرور{% else %}سرور جدید{% endif %}</span>
+    {% if editing %}<a class="btn btn-ghost btn-sm" href="{% url 'panel:servers' %}">انصراف</a>{% endif %}
+  </div>
   <div class="card-body">
     <form method="post" class="form-stack">
       {% csrf_token %}
+      {% if editing %}<input type="hidden" name="server_id" value="{{ editing.id }}">{% endif %}
       <div class="form-row">
-        <div class="form-group"><label class="form-label">نام نمایشی</label><input class="form-input" name="name" required placeholder="مثلاً سرور آلمان"></div>
-        <div class="form-group"><label class="form-label">لوکیشن</label><input class="form-input" name="location" placeholder="آلمان" required></div>
+        <div class="form-group"><label class="form-label">نام نمایشی</label><input class="form-input" name="name" required placeholder="مثلاً سرور آلمان" value="{{ editing.name|default:'' }}"></div>
+        <div class="form-group"><label class="form-label">لوکیشن</label><input class="form-input" name="location" placeholder="آلمان" required value="{{ editing.location|default:'' }}"></div>
       </div>
-      <div class="form-group"><label class="form-label">آدرس پنل Marzban</label><input class="form-input" name="api_url" dir="ltr" placeholder="https://panel.example.com:8000" required></div>
+      <div class="form-group"><label class="form-label">آدرس پنل Marzban</label><input class="form-input" name="api_url" dir="ltr" placeholder="https://falconplus.ir" required value="{{ editing.api_url|default:'' }}"></div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">یوزرنیم پنل مرزبان</label><input class="form-input" name="username" required></div>
-        <div class="form-group"><label class="form-label">رمز</label><input class="form-input" name="password" type="password" required></div>
+        <div class="form-group"><label class="form-label">یوزرنیم پنل مرزبان</label><input class="form-input" name="username" required value="{{ editing.username|default:'' }}"></div>
+        <div class="form-group"><label class="form-label">رمز{% if editing %} <small>(خالی = بدون تغییر)</small>{% endif %}</label><input class="form-input" name="password" type="password" {% if not editing %}required{% endif %} autocomplete="new-password"></div>
       </div>
-      <div class="form-group"><label class="form-label">تگ اینباند</label><input class="form-input" name="inbound_tag" value="VLESS_REALITY_443" dir="ltr"></div>
-      <label class="form-check mb-16"><input type="checkbox" name="is_default" value="1"> به‌عنوان پیش‌فرض فروش تنظیم شود</label>
-      <button class="btn btn-primary" type="submit">افزودن سرور</button>
+      <div class="form-group"><label class="form-label">تگ اینباند</label><input class="form-input" name="inbound_tag" value="{{ editing.inbound_tag|default:'VLESS_REALITY_443' }}" dir="ltr"></div>
+      <label class="form-check mb-8"><input type="checkbox" name="is_default" value="1" {% if editing.is_default or not editing %}checked{% endif %}> به‌عنوان پیش‌فرض فروش تنظیم شود</label>
+      {% if editing %}
+      <label class="form-check mb-16"><input type="checkbox" name="is_active" value="1" {% if editing.is_active %}checked{% endif %}> فعال (در ربات نشان داده شود)</label>
+      {% endif %}
+      <button class="btn btn-primary" type="submit">{% if editing %}ذخیره تغییرات{% else %}افزودن سرور{% endif %}</button>
     </form>
   </div>
 </div>
