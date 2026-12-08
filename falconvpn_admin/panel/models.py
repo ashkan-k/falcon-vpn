@@ -501,3 +501,57 @@ class HealthBeat(models.Model):
 
     class Meta:
         db_table = "panel_healthbeat"
+
+
+class OutboundMessageBatch(models.Model):
+    """یک ارسال همگانی یا گروهی از پنل/ربات."""
+
+    KIND_CHOICES = [
+        ("broadcast", "ارسال همگانی"),
+        ("direct", "پیام مستقیم"),
+        ("ticket", "پاسخ تیکت"),
+        ("order", "اعلان سفارش"),
+        ("system", "سیستمی"),
+        ("other", "سایر"),
+    ]
+
+    kind = models.CharField(max_length=32, choices=KIND_CHOICES, default="broadcast")
+    audience = models.CharField(max_length=64, blank=True, default="")
+    actor = models.CharField(max_length=64, blank=True, default="")
+    text = models.TextField(blank=True, default="")
+    total = models.IntegerField(default=0)
+    sent = models.IntegerField(default=0)
+    failed = models.IntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "panel_outbound_batch"
+        ordering = ["-created_at"]
+
+
+class OutboundMessageLog(models.Model):
+    """لاگ هر پیام خروجی به یک کاربر تلگرام."""
+
+    batch = models.ForeignKey(
+        OutboundMessageBatch,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="deliveries",
+    )
+    user_id = models.BigIntegerField()
+    kind = models.CharField(max_length=32, default="direct")
+    actor = models.CharField(max_length=64, blank=True, default="")
+    status = models.CharField(max_length=16, default="ok")  # ok | fail
+    error = models.CharField(max_length=512, blank=True, default="")
+    text_preview = models.CharField(max_length=240, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "panel_outbound_log"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user_id", "-created_at"]),
+            models.Index(fields=["status", "-created_at"]),
+            models.Index(fields=["batch", "status"]),
+        ]

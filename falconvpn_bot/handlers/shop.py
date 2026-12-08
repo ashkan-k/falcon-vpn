@@ -1,6 +1,7 @@
 """پرداخت، رسید و فعال‌سازی سرویس."""
 from __future__ import annotations
 
+import asyncio
 import html as html_mod
 import json
 import logging
@@ -400,6 +401,7 @@ async def handle_receipt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     receipt_file = None
     receipt_note = None
+    photo_saved = False
 
     if update.message.photo:
         from datetime import datetime
@@ -407,12 +409,35 @@ async def handle_receipt(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         from config import RECEIPTS_DIR
 
         photo = update.message.photo[-1]
-        tg_file = await context.bot.get_file(photo.file_id)
         filename = f"order_{order_id}_{user_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg"
         dest = RECEIPTS_DIR / filename
-        await tg_file.download_to_drive(custom_path=str(dest))
-        receipt_file = filename
+        RECEIPTS_DIR.mkdir(parents=True, exist_ok=True)
+        last_exc: Exception | None = None
+        for attempt in range(1, 4):
+            try:
+                tg_file = await context.bot.get_file(photo.file_id)
+                await tg_file.download_to_drive(custom_path=str(dest))
+                receipt_file = filename
+                photo_saved = True
+                break
+            except Exception as exc:
+                last_exc = exc
+                logger.warning(
+                    "دانلود رسید سفارش %s تلاش %s/3 ناموفق: %s",
+                    order_id,
+                    attempt,
+                    exc,
+                )
+                await asyncio.sleep(1.2 * attempt)
         receipt_note = update.message.caption or "رسید تصویری"
+        if not photo_saved:
+            # سفارش گیر نکند؛ فایل تلگرام را نگه می‌داریم و به ادمین فوروارد می‌کنیم.
+            receipt_file = f"tg:{photo.file_id}"
+            logger.error(
+                "دانلود رسید سفارش %s بعد از 3 تلاش ناموفق بود — ذخیره file_id. err=%s",
+                order_id,
+                last_exc,
+            )
     elif update.message.text:
         receipt_note = update.message.text.strip()
 

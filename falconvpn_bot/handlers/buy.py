@@ -382,16 +382,16 @@ async def _ask_config_name(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             f"<code>ashkan</code>، <code>ashkan2</code> … <code>ashkan{to_fa_digits(quantity)}</code> می‌شود.\n"
             f"۲) <b>{to_fa_digits(quantity)} نام جداگانه</b>، هر خط یا با کاما "
             f"(مثال: <code>ali, reza, sara</code>).\n\n"
-            f"هر نام باید ۲ تا {to_fa_digits(max_len)} حرف انگلیسی (a-z) باشد "
-            f"(سقف Marzban).\n\n"
+            f"هر نام باید ۲ تا {to_fa_digits(max_len)} کاراکتر باشد "
+            f"(حروف انگلیسی a-z، عدد و _). مثال: <code>ashkan_01</code>\n\n"
             "یا دکمه «🎲 نام تصادفی» را بزنید."
         )
     else:
         text = (
             "🏷 <b>نام کانفیگ</b>\n\n"
-            f"یک نام انگلیسی برای کانفیگ بنویسید "
-            f"(۲ تا {to_fa_digits(max_len)} حرف، فقط a-z).\n"
-            "مثال: <code>ashkan</code>\n\n"
+            f"یک نام برای کانفیگ بنویسید "
+            f"(۲ تا {to_fa_digits(max_len)} کاراکتر: حروف انگلیسی، عدد و _).\n"
+            "مثال: <code>ashkan</code> یا <code>ashkan_01</code>\n\n"
             "⚠️ نامی که قبلاً برای شما ساخته شده، دوباره پذیرفته نمی‌شود.\n\n"
             "یا دکمه «🎲 نام تصادفی» را بزنید."
         )
@@ -489,9 +489,9 @@ def _parse_config_names(
         if not cleaned:
             return (
                 None,
-                f"نام «{token}» معتبر نیست. فقط حروف انگلیسی a-z و "
-                f"۲ تا {to_fa_digits(max_len)} حرف مجاز است "
-                f"(سقف یوزرنیم سرور).",
+                f"نام «{token}» معتبر نیست. فقط حروف انگلیسی a-z، عدد و _ "
+                f"و طول ۲ تا {to_fa_digits(max_len)} کاراکتر مجاز است "
+                f"(فارسی و فاصله مجاز نیست).",
             )
         names.append(cleaned)
     if len(set(names)) != len(names):
@@ -610,7 +610,8 @@ async def finish_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     if requested_names and not config_names:
         await _safe_reply(
             update,
-            f"نام کانفیگ معتبر نیست. فقط حروف انگلیسی ۲ تا {to_fa_digits(max_len)} حرف مجاز است.",
+            f"نام کانفیگ معتبر نیست. فقط حروف انگلیسی، عدد و _ "
+            f"با طول ۲ تا {to_fa_digits(max_len)} کاراکتر مجاز است.",
         )
         return
     config_name = config_names[0] if config_names else None

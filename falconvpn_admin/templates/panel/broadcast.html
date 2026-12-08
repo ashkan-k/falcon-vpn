@@ -5,10 +5,10 @@
 <div class="page-header">
   <div>
     <h1 class="page-title">ارسال همگانی</h1>
-    <p class="page-subtitle">پیام از ربات تلگرام ارسال می‌شود.</p>
+    <p class="page-subtitle">پیام از ربات تلگرام ارسال می‌شود. نتیجه هر ارسال در گزارش پایین ثبت می‌شود.</p>
   </div>
 </div>
-<div class="card" style="max-width:720px">
+<div class="card mb-24" style="max-width:820px">
   <div class="card-body">
     {% if counts %}
     <div class="stats-grid" style="margin-bottom:20px">
@@ -34,6 +34,89 @@
       </div>
       <button class="btn btn-primary" data-swal-confirm="پیام همگانی برای کاربران انتخاب‌شده ارسال شود؟">ارسال پیام</button>
     </form>
+  </div>
+</div>
+
+{% if selected_batch %}
+<div class="card mb-24">
+  <div class="card-header">
+    <span class="card-title">جزئیات ارسال #{{ selected_batch.id|fa }}</span>
+  </div>
+  <div class="card-body">
+    <div class="stats-grid" style="margin-bottom:16px">
+      <div class="stat-card"><div class="stat-label">کل</div><div class="stat-value">{{ selected_batch.total|fa }}</div></div>
+      <div class="stat-card"><div class="stat-label">موفق</div><div class="stat-value">{{ selected_batch.sent|fa }}</div></div>
+      <div class="stat-card"><div class="stat-label">ناموفق</div><div class="stat-value">{{ selected_batch.failed|fa }}</div></div>
+    </div>
+    <p class="mb-8"><strong>زمان:</strong> {{ selected_batch.created_at|jdate }}</p>
+    <p class="mb-8"><strong>ادمین:</strong> {{ selected_batch.actor|default:"—" }}</p>
+    <p class="mb-8"><strong>مخاطب:</strong> {{ selected_batch.audience|default:"—" }}</p>
+    <div class="info-callout mb-16"><pre style="white-space:pre-wrap;margin:0;font-family:inherit">{{ selected_batch.text }}</pre></div>
+
+    <h3 class="mb-12">ناموفق‌ها ({{ failed_rows|length|fa }})</h3>
+    <div class="table-wrapper">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th class="col-row">#</th>
+            <th>یوزر ID</th>
+            <th>یوزرنیم</th>
+            <th>علت خطا</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in failed_rows %}
+          <tr>
+            <td class="col-row">{{ forloop.counter|fa }}</td>
+            <td dir="ltr"><a href="{% url 'panel:user_detail' row.user_id %}"><code>{{ row.user_id }}</code></a></td>
+            <td dir="ltr">{{ row.username|default:"—" }}</td>
+            <td dir="ltr" style="max-width:420px;word-break:break-word">{{ row.error }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4"><div class="empty-state">ناموفقی ثبت نشده.</div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header"><span class="card-title">تاریخچه ارسال‌های همگانی</span></div>
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th class="col-row">#</th>
+          <th>زمان</th>
+          <th>ادمین</th>
+          <th>مخاطب</th>
+          <th>موفق</th>
+          <th>ناموفق</th>
+          <th>پیش‌نمایش</th>
+          <th class="col-actions">جزئیات</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in batches %}
+        <tr {% if selected_batch and selected_batch.id == b.id %}style="background:rgba(59,130,246,.08)"{% endif %}>
+          <td class="col-row">{{ b.id|fa }}</td>
+          <td>{{ b.created_at|jdate }}</td>
+          <td>{{ b.actor|default:"—" }}</td>
+          <td>{{ b.audience|default:"—" }}</td>
+          <td><span class="badge badge-success">{{ b.sent|fa }}</span></td>
+          <td>{% if b.failed %}<span class="badge badge-danger">{{ b.failed|fa }}</span>{% else %}<span class="badge badge-muted">۰</span>{% endif %}</td>
+          <td class="cell-ellipsis">{{ b.text|truncatechars:80 }}</td>
+          <td class="col-actions">
+            <a class="btn-icon-only" href="{% url 'panel:broadcast' %}?batch={{ b.id }}" title="مشاهده">{% include "panel/includes/action_icons.html" with kind="view" %}</a>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8"><div class="empty-state">هنوز ارسال همگانی لاگ‌شده‌ای نیست.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
 </div>
 {% endblock %}

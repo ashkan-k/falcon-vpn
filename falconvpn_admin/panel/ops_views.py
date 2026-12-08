@@ -137,7 +137,12 @@ def user_reset(request, user_id: int):
 @require_POST
 def user_message(request, user_id: int):
     text = (request.POST.get("text") or "").strip()
-    if text and _telegram_send(user_id, text):
+    if text and _telegram_send(
+        user_id,
+        text,
+        kind="direct",
+        actor=request.user.get_username(),
+    ):
         log_action(request.user.get_username(), "direct_message", str(user_id), text[:200])
         messages.success(request, "پیام ارسال شد.")
     else:
@@ -519,7 +524,12 @@ def ticket_reply(request, ticket_id: int):
             ticket.status = "answered"
             note = "پاسخ ارسال شد و تیکت رفت به پاسخ‌داده‌شده."
         ticket.save(update_fields=["status", "updated_at"])
-        _telegram_send(ticket.user_id, f"💬 پاسخ پشتیبانی:\n{body}")
+        _telegram_send(
+            ticket.user_id,
+            f"💬 پاسخ پشتیبانی:\n{body}",
+            kind="ticket",
+            actor=request.user.get_username(),
+        )
         log_action(request.user.get_username(), "ticket_reply", str(ticket.id))
         messages.success(request, note)
     return redirect("panel:ticket_detail", ticket_id=ticket.id)

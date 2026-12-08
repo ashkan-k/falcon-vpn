@@ -15,6 +15,7 @@ from telegram.ext import (
     MessageHandler,
     filters,
 )
+from telegram.request import HTTPXRequest
 
 from config import (
     ADMIN_IDS,
@@ -204,9 +205,26 @@ def main() -> None:
     logger.info("شروع ربات Falcon VPN...")
     logger.info("MARZBAN_URL=%s", MARZBAN_URL)
 
+    # تایم‌اوت بالاتر برای getFile/دانلود رسید؛ روی بعضی VPS اتصال تلگرام ناپایدار است.
+    tg_request = HTTPXRequest(
+        connection_pool_size=16,
+        connect_timeout=30.0,
+        read_timeout=45.0,
+        write_timeout=45.0,
+        pool_timeout=10.0,
+    )
+    tg_updates_request = HTTPXRequest(
+        connection_pool_size=4,
+        connect_timeout=30.0,
+        read_timeout=45.0,
+        write_timeout=45.0,
+        pool_timeout=10.0,
+    )
     app = (
         Application.builder()
         .token(TOKEN)
+        .request(tg_request)
+        .get_updates_request(tg_updates_request)
         .post_init(post_init)
         .post_shutdown(post_shutdown)
         .build()

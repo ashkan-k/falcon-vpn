@@ -106,6 +106,80 @@ async def admin_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     )
 
 
+async def _log_outbound_batch(
+    db,
+    *,
+    actor: str,
+    audience: str,
+    text: str,
+    results: list[tuple[int, bool, str]],
+) -> int | None:
+    """ثبت batch + هر delivery در جداول پنل (اگر وجود داشته باشند)."""
+    try:
+        await db._execute(
+            """
+            CREATE TABLE IF NOT EXISTS panel_outbound_batch (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind VARCHAR(32) NOT NULL,
+                audience VARCHAR(64) NOT NULL DEFAULT '',
+                actor VARCHAR(64) NOT NULL DEFAULT '',
+                text TEXT NOT NULL DEFAULT '',
+                total INTEGER NOT NULL DEFAULT 0,
+                sent INTEGER NOT NULL DEFAULT 0,
+                failed INTEGER NOT NULL DEFAULT 0,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        await db._execute(
+            """
+            CREATE TABLE IF NOT EXISTS panel_outbound_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                batch_id INTEGER NULL,
+                user_id BIGINT NOT NULL,
+                kind VARCHAR(32) NOT NULL DEFAULT 'direct',
+                actor VARCHAR(64) NOT NULL DEFAULT '',
+                status VARCHAR(16) NOT NULL DEFAULT 'ok',
+                error VARCHAR(512) NOT NULL DEFAULT '',
+                text_preview VARCHAR(240) NOT NULL DEFAULT '',
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        sent = sum(1 for _, ok, _ in results if ok)
+        failed = len(results) - sent
+        preview = (text or "").replace("\n", " ").strip()
+        batch_id = await db._execute(
+            """
+            INSERT INTO panel_outbound_batch
+                (kind, audience, actor, text, total, sent, failed, created_at)
+            VALUES ('broadcast', ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            """,
+            (audience, actor, text or "", len(results), sent, failed),
+        )
+        batch_id = int(batch_id or 0) or None
+        for uid, ok, err in results:
+            await db._execute(
+                """
+                INSERT INTO panel_outbound_log
+                    (batch_id, user_id, kind, actor, status, error, text_preview, created_at)
+                VALUES (?, ?, 'broadcast', ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                """,
+                (
+                    batch_id,
+                    int(uid),
+                    actor,
+                    "ok" if ok else "fail",
+                    (err or "")[:512],
+                    preview[:220],
+                ),
+            )
+        return batch_id
+    except Exception:
+        logger.exception("ثبت لاگ ارسال همگانی ربات ناموفق بود")
+        return None
+
+
 async def handle_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """ارسال پیام به همه کاربران"""
     if not context.user_data.get("broadcast"):
@@ -114,19 +188,31 @@ async def handle_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
     db = context.bot_data["db"]
     text = update.message.text
+    actor = str(update.effective_user.id)
     user_ids = await db.get_all_user_ids()
 
     sent, failed = 0, 0
+    results: list[tuple[int, bool, str]] = []
     for uid in user_ids:
         try:
             await context.bot.send_message(chat_id=uid, text=text)
             sent += 1
+            results.append((int(uid), True, ""))
             await asyncio.sleep(0.05)
-        except Exception:
+        except Exception as exc:
             failed += 1
+            results.append((int(uid), False, f"{type(exc).__name__}: {exc}"[:500]))
 
+    batch_id = await _log_outbound_batch(
+        db,
+        actor=actor,
+        audience="all",
+        text=text or "",
+        results=results,
+    )
+    extra = f"\n🧾 گزارش: batch #{batch_id}" if batch_id else ""
     await update.message.reply_text(
-        f"✅ ارسال شد: {sent}\n❌ ناموفق: {failed}",
+        f"✅ ارسال شد: {sent}\n❌ ناموفق: {failed}{extra}",
         reply_markup=admin_keyboard(),
     )
 

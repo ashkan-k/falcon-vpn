@@ -29,6 +29,8 @@ from .models import (
     BotUser,
     Invoice,
     Order,
+    OutboundMessageBatch,
+    OutboundMessageLog,
     Payment,
     PaymentCard,
     Plan,
@@ -37,6 +39,7 @@ from .models import (
     UserTag,
     VpnServer,
 )
+from .outbound import create_batch, finish_batch, telegram_send
 from .payment_cards import format_card_number, migrate_legacy_single_card, normalize_card_number
 from .marzban import generate_marzban_username, pick_direct_link
 from .services import (
@@ -132,24 +135,22 @@ def _base_ctx(active: str) -> dict:
     }
 
 
-def _telegram_send(chat_id: int, text: str) -> bool:
-    token = settings.BOT_TOKEN
-    if not token:
-        return False
-    try:
-        payload = json.dumps(
-            {"chat_id": int(chat_id), "text": text, "parse_mode": "HTML"}
-        ).encode("utf-8")
-        req = urllib.request.Request(
-            f"https://api.telegram.org/bot{token}/sendMessage",
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return resp.status == 200
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
-        return False
+def _telegram_send(
+    chat_id: int,
+    text: str,
+    *,
+    kind: str = "direct",
+    actor: str = "",
+    batch=None,
+) -> bool:
+    """ارسال پیام تلگرام + ثبت لاگ تحویل."""
+    return telegram_send(
+        int(chat_id),
+        text,
+        kind=kind,
+        actor=actor,
+        batch=batch,
+    )
 
 
 def _notify_admins_order_reviewed(order: Order, actor: str, action_fa: str) -> None:
@@ -165,7 +166,7 @@ def _notify_admins_order_reviewed(order: Order, actor: str, action_fa: str) -> N
         "این سفارش از صف بررسی خارج شد؛ نیازی به اقدام دوباره نیست."
     )
     for admin_id in ids:
-        _telegram_send(int(admin_id), text)
+        _telegram_send(int(admin_id), text, kind="system", actor=actor or "panel")
 
 
 def _telegram_send_photo(chat_id: int, photo_bytes: bytes, caption: str = "") -> bool:
@@ -1212,16 +1213,66 @@ def broadcast(request):
             return render(request, "panel/broadcast.html", ctx)
 
         user_ids = list(audience_qs(audience).values_list("user_id", flat=True))
+        actor = request.user.get_username()
+        batch = create_batch(
+            kind="broadcast",
+            audience=audience,
+            actor=actor,
+            text=text,
+            total=len(user_ids),
+        )
         sent, failed = 0, 0
         for uid in user_ids:
-            if _telegram_send(int(uid), text):
+            if _telegram_send(
+                int(uid),
+                text,
+                kind="broadcast",
+                actor=actor,
+                batch=batch,
+            ):
                 sent += 1
             else:
                 failed += 1
+        finish_batch(batch, sent, failed)
 
-        log_action(request.user.get_username(), "broadcast", audience, text[:200])
-        messages.success(request, f"ارسال شد: {sent} موفق · {failed} ناموفق")
-        return redirect("panel:broadcast")
+        log_action(
+            actor,
+            "broadcast",
+            audience,
+            f"batch#{batch.id} sent={sent} failed={failed} | {text[:160]}",
+        )
+        messages.success(
+            request,
+            f"ارسال شد: {sent} موفق · {failed} ناموفق — جزئیات در گزارش همین صفحه.",
+        )
+        return redirect(f"{reverse('panel:broadcast')}?batch={batch.id}")
+
+    batch_id = (request.GET.get("batch") or "").strip()
+    selected_batch = None
+    failed_rows = []
+    if batch_id.isdigit():
+        selected_batch = OutboundMessageBatch.objects.filter(id=int(batch_id)).first()
+        if selected_batch:
+            failed_qs = (
+                OutboundMessageLog.objects.filter(batch=selected_batch, status="fail")
+                .order_by("id")
+            )
+            user_map = {
+                u.user_id: u
+                for u in BotUser.objects.filter(
+                    user_id__in=list(failed_qs.values_list("user_id", flat=True))
+                )
+            }
+            for row in failed_qs[:500]:
+                user = user_map.get(row.user_id)
+                failed_rows.append(
+                    {
+                        "user_id": row.user_id,
+                        "username": getattr(user, "username", "") or "",
+                        "error": row.error or "خطای نامشخص",
+                        "created_at": row.created_at,
+                    }
+                )
 
     ctx["audience_count"] = audience_qs("all").count()
     ctx["audience"] = "all"
@@ -1230,6 +1281,9 @@ def broadcast(request):
         "active": audience_qs("active").count(),
         "inactive": audience_qs("inactive").count(),
     }
+    ctx["batches"] = list(OutboundMessageBatch.objects.all()[:30])
+    ctx["selected_batch"] = selected_batch
+    ctx["failed_rows"] = failed_rows
     return render(request, "panel/broadcast.html", ctx)
 
 

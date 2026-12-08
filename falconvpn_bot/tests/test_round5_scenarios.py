@@ -273,15 +273,27 @@ def test_parse_names_wrong_count_rejected():
     assert "دقیقاً" in err or "۳" in err
 
 
-def test_parse_names_invalid_chars_rejected():
+def test_parse_names_digits_and_underscore_allowed():
     names, err = _parse_config_names("ali123", 1)
-    assert names is None
-    assert err
+    assert err is None
+    assert names == ["ali123"]
+    names, err = _parse_config_names("ashkan_01", 1)
+    assert err is None
+    assert names == ["ashkan_01"]
 
 
 def test_parse_names_farsi_rejected():
     names, err = _parse_config_names("علی", 1)
     assert names is None
+
+
+def test_parse_names_symbols_rejected():
+    names, err = _parse_config_names("ali-reza", 1)
+    assert names is None
+    assert err
+    names, err = _parse_config_names("ali@x", 1)
+    assert names is None
+    assert err
 
 
 def test_parse_names_duplicate_rejected():

@@ -97,10 +97,16 @@ def random_config_name(max_len: int = 12) -> str:
 
 
 def sanitize_config_name(raw: str, *, max_len: int = 20) -> str | None:
-    """نام کانفیگ: فقط حروف انگلیسی a-z، بدون عدد و فارسی و نماد."""
+    """نام کانفیگ: حروف انگلیسی a-z، عدد 0-9 و زیرخط (_).
+
+    فارسی و بقیه نمادها رد می‌شوند تا با قوانین یوزرنیم Marzban سازگار بماند.
+    """
     limit = max(2, min(20, int(max_len or 20)))
     text = (raw or "").strip().lower()
-    if not text or not re.fullmatch(rf"[a-z]{{2,{limit}}}", text):
+    if not text or not re.fullmatch(rf"[a-z0-9_]{{2,{limit}}}", text):
+        return None
+    # فقط زیرخط نباشد؛ حداقل یک حرف یا عدد لازم است
+    if not re.search(r"[a-z0-9]", text):
         return None
     # «trial» نام رزرو شده برای سرویس تست رایگان است (برای جلوگیری از اشتباه در شناسایی)
     if text.startswith("trial"):
