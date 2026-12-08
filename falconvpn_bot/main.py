@@ -13,6 +13,7 @@ from telegram.ext import (
     CallbackQueryHandler,
     CommandHandler,
     MessageHandler,
+    TypeHandler,
     filters,
 )
 from telegram.request import HTTPXRequest
@@ -230,6 +231,11 @@ def main() -> None:
         .build()
     )
     app.add_error_handler(on_error)
+
+    from handlers.gates import maintenance_gate
+
+    # قبل از همهٔ هندلرها: حالت تعمیر کل ربات را برای غیر ادمین قفل می‌کند
+    app.add_handler(TypeHandler(Update, maintenance_gate), group=-1)
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("buy", show_buy_menu))

@@ -70,6 +70,10 @@ def _is_renew(context: ContextTypes.DEFAULT_TYPE) -> bool:
 
 async def show_buy_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """ورود به خرید سرویس از منوی پایین یا دکمه شیشه‌ای."""
+    from handlers.gates import ensure_shop_enabled
+
+    if not await ensure_shop_enabled(update, context):
+        return
     clear_buy_state(context)
     context.user_data["checkout_mode"] = "buy"
     if update.callback_query:
@@ -91,6 +95,10 @@ async def start_renew(
     update: Update, context: ContextTypes.DEFAULT_TYPE, username: str
 ) -> None:
     """شروع تمدید همان کانفیگ (بدون ساخت کانفیگ جدید)."""
+    from handlers.gates import ensure_shop_enabled
+
+    if not await ensure_shop_enabled(update, context):
+        return
     clear_buy_state(context)
     context.user_data["checkout_mode"] = "renew"
     context.user_data["renew_username"] = username
@@ -112,6 +120,11 @@ async def start_renew(
 
 
 async def buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from handlers.gates import ensure_shop_enabled
+
+    if not await ensure_shop_enabled(update, context):
+        return
+
     query = update.callback_query
     data = (query.data or "").strip()
     parts = data.split(":")

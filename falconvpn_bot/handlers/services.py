@@ -589,6 +589,10 @@ async def service_add_volume(
     update: Update, context: ContextTypes.DEFAULT_TYPE, username: str
 ) -> None:
     """افزودن حجم دلخواه به همین کانفیگ، حتی اگر منقضی یا تمام‌شده باشد."""
+    from handlers.gates import ensure_shop_enabled
+
+    if not await ensure_shop_enabled(update, context):
+        return
     query = update.callback_query
     svc = await _get_service(context, username)
     if not svc:
@@ -616,6 +620,10 @@ async def service_add_volume(
 async def service_add_volume_custom(
     update: Update, context: ContextTypes.DEFAULT_TYPE, username: str
 ) -> None:
+    from handlers.gates import ensure_shop_enabled
+
+    if not await ensure_shop_enabled(update, context):
+        return
     query = update.callback_query
     await query.answer()
     context.user_data["addvol_username"] = username
@@ -643,6 +651,12 @@ def _parse_gb(raw: str) -> int:
 async def handle_extra_gb_text(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
+    from handlers.gates import ensure_shop_enabled
+
+    if not await ensure_shop_enabled(update, context):
+        context.user_data.pop("awaiting_extra_gb", None)
+        context.user_data.pop("addvol_username", None)
+        return
     username = (context.user_data.get("addvol_username") or "").strip()
     gb = _parse_gb(update.message.text or "")
     if not username:
@@ -668,6 +682,10 @@ async def _begin_volume_topup(
     gb: int,
 ) -> None:
     """ساخت سفارش افزایش حجم و نمایش روش‌های پرداخت."""
+    from handlers.gates import ensure_shop_enabled
+
+    if not await ensure_shop_enabled(update, context):
+        return
     db = context.bot_data["db"]
     user_id = update.effective_user.id
     amount = int(gb) * VOLUME_TOPUP_PRICE_PER_GB

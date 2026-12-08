@@ -34,20 +34,16 @@ def _invite_text(user_id: int) -> str:
 
 async def claim_trial(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """فعال‌سازی تست ۵۰۰ مگ (بار اول) یا تست هدیه ۵ گیگ (با دعوت)."""
+    from handlers.gates import ensure_shop_enabled
+
+    if not await ensure_shop_enabled(update, context):
+        return
+
     user = update.effective_user
     db = context.bot_data["db"]
     reply = _reply_target(update)
     if update.callback_query:
         await update.callback_query.answer()
-
-    settings = await db.get_settings(["maintenance_mode", "maintenance_message"])
-    if db.setting_bool(settings.get("maintenance_mode"), False):
-        await reply(
-            settings.get("maintenance_message") or "🛠 ربات موقتاً در دسترس نیست.",
-            reply_markup=await user_menu_keyboard(db, user.id),
-            parse_mode="HTML",
-        )
-        return
 
     used = await db.has_used_trial(user.id)
     credit = await db.get_trial_credit(user.id)

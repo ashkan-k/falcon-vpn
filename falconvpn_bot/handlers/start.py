@@ -92,21 +92,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     context.user_data.clear()
 
-    settings = await db.get_settings(
-        ["maintenance_mode", "maintenance_message", "welcome_message"]
-    )
+    settings = await db.get_settings(["welcome_message"])
     trial_used = await db.has_used_trial(user.id)
     trial_credit = await db.get_trial_credit(user.id)
     menu = main_menu_keyboard(user.id, show_trial=True)
 
-    if str(settings.get("maintenance_mode", "0")).strip() in {"1", "true", "yes", "on"}:
-        msg = settings.get("maintenance_message") or "🛠 ربات موقتاً در دسترس نیست."
-        await update.message.reply_text(
-            msg,
-            reply_markup=menu,
-            parse_mode="HTML",
-        )
-        return
+    # حالت تعمیر توسط handlers.gates.maintenance_gate (گروه -1) اعمال می‌شود
 
     if not await is_channel_member(context, user.id):
         await prompt_join(update, context)

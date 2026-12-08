@@ -186,6 +186,10 @@ async def _show_transactions(update: Update, context: ContextTypes.DEFAULT_TYPE)
 async def _topup_router(
     update: Update, context: ContextTypes.DEFAULT_TYPE, parts: list[str]
 ) -> None:
+    from handlers.gates import ensure_shop_enabled
+
+    if not await ensure_shop_enabled(update, context):
+        return
     query = update.callback_query
     if not parts:
         await query.answer()
@@ -244,6 +248,12 @@ async def _topup_router(
 
 
 async def handle_topup_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from handlers.gates import ensure_shop_enabled
+
+    if not await ensure_shop_enabled(update, context):
+        context.user_data.pop("awaiting_topup_amount", None)
+        return
+
     raw = (update.message.text or "").strip()
     normalized = raw.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789"))
     normalized = normalized.replace(",", "").replace("٬", "").replace("،", "")
