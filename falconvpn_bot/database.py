@@ -210,6 +210,28 @@ class Database:
             """
         )
         await self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS panel_volume_gift (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                campaign TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                token TEXT NOT NULL UNIQUE,
+                gb INTEGER NOT NULL DEFAULT 5,
+                status TEXT NOT NULL DEFAULT 'pending',
+                applied_usernames TEXT NOT NULL DEFAULT '',
+                created_at TEXT DEFAULT (datetime('now','localtime')),
+                claimed_at TEXT,
+                UNIQUE(campaign, user_id)
+            )
+            """
+        )
+        await self._conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_volume_gift_token ON panel_volume_gift(token)"
+        )
+        await self._conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_volume_gift_user ON panel_volume_gift(user_id, campaign)"
+        )
+        await self._conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_referral_referrer ON referral_rewards(referrer_id)"
         )
         await self._conn.execute(
@@ -1310,6 +1332,68 @@ class Database:
             (ticket_id, body),
         )
         return ticket_id
+
+    async def list_customer_user_ids(self) -> list[int]:
+        """مشتریان: غیرمسدود + (VPN ثبت‌شده یا حداقل یک سفارش پرداخت‌شده)."""
+        rows = await self._fetchall(
+            """
+            SELECT DISTINCT u.user_id
+            FROM users u
+            WHERE COALESCE(u.is_banned, 0) = 0
+              AND (
+                (u.marzban_username IS NOT NULL AND u.marzban_username != '')
+                OR EXISTS (
+                    SELECT 1 FROM orders o
+                    WHERE o.user_id = u.user_id AND o.status = 'paid'
+                )
+              )
+            ORDER BY u.user_id
+            """
+        )
+        return [int(r["user_id"]) for r in rows]
+
+    async def ensure_volume_gift(
+        self, *, campaign: str, user_id: int, token: str, gb: int = 5
+    ) -> dict:
+        existing = await self._fetchone(
+            "SELECT * FROM panel_volume_gift WHERE campaign = ? AND user_id = ?",
+            (campaign, int(user_id)),
+        )
+        if existing:
+            return dict(existing)
+        await self._execute(
+            """
+            INSERT INTO panel_volume_gift (campaign, user_id, token, gb, status)
+            VALUES (?, ?, ?, ?, 'pending')
+            """,
+            (campaign, int(user_id), token, int(gb)),
+        )
+        row = await self._fetchone(
+            "SELECT * FROM panel_volume_gift WHERE campaign = ? AND user_id = ?",
+            (campaign, int(user_id)),
+        )
+        return dict(row) if row else {"user_id": user_id, "token": token, "status": "pending", "gb": gb}
+
+    async def get_volume_gift_by_token(self, token: str) -> dict | None:
+        row = await self._fetchone(
+            "SELECT * FROM panel_volume_gift WHERE token = ?",
+            ((token or "").strip(),),
+        )
+        return dict(row) if row else None
+
+    async def mark_volume_gift_claimed(
+        self, gift_id: int, applied_usernames: list[str]
+    ) -> None:
+        await self._execute(
+            """
+            UPDATE panel_volume_gift
+            SET status = 'claimed',
+                claimed_at = datetime('now','localtime'),
+                applied_usernames = ?
+            WHERE id = ? AND status = 'pending'
+            """,
+            (",".join(applied_usernames), int(gift_id)),
+        )
 
     def setting_bool(self, value: str | None, default: bool = False) -> bool:
         if value is None:

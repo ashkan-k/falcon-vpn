@@ -67,6 +67,15 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     existing = await db.get_user(user.id)
     await db.create_user(user.id, user.username, user.first_name)
 
+    # دیپ‌لینک هدیه حجم (قبل از خوش‌آمدگویی عادی)
+    try:
+        from handlers.gift_claim import try_handle_volume_gift
+
+        if await try_handle_volume_gift(update, context):
+            return
+    except Exception:
+        logger.exception("پردازش لینک هدیه ناموفق بود")
+
     referrer_id = _parse_referrer(context.args)
     referral_note = ""
     if referrer_id and referrer_id != user.id:
