@@ -309,20 +309,19 @@ def test_random_name_always_sanitizes():
         assert name.isalpha() and name.islower()
 
 
-def test_long_config_name_rejected_for_telegram_id():
-    """نام ۱۸ حرفی با telegram_id بلند از سقف ۳۲ کاراکتر Marzban رد می‌شود."""
-    from utils.helpers import build_marzban_username, max_config_name_length
+def test_long_config_name_truncated_for_telegram_id():
+    """نام بلند با حروف/عدد/_ پذیرفته و تا سقف Marzban کوتاه می‌شود."""
+    from utils.helpers import build_marzban_username, max_config_name_length, sanitize_config_name
 
     uid = 380721617
     max_len = max_config_name_length(uid)
     assert max_len <= 15
-    long_name = "uhjkdsfhgjkfhdkgdg"  # ۱۸ حرف — همان باگ واقعی سفارش ۱۶۶
+    long_name = "dajgfdsagfdgfdjkhgf5465465"  # فقط a-z و عدد، ولی خیلی بلند
     assert len(long_name) > max_len
-    names, err = _parse_config_names(
-        f"qwhwqewqewqe\n{long_name}", 2, user_id=uid
-    )
-    assert names is None
-    assert err
+    assert sanitize_config_name(long_name, max_len=max_len) == long_name[:max_len]
+    names, err = _parse_config_names(long_name, 1, user_id=uid)
+    assert err is None
+    assert names == [long_name[:max_len]]
     # ساخت امن یوزرنیم حتی اگر نام بلند باشد
     username = build_marzban_username(uid, long_name)
     assert len(username) <= 32

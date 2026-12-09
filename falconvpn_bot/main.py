@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from telegram import BotCommand, Update
+from telegram.error import NetworkError, TimedOut
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -163,13 +164,26 @@ async def post_shutdown(app: Application) -> None:
 
 async def on_error(update: object, context) -> None:
     """مدیریت خطاهای مدیریت نشده"""
-    logger.exception("خطای مدیریت نشده: %s | error=%s", update, context.error)
+    err = context.error
+    err_text = str(err or "")
+    # قطع موقت شبکه تلگرام (ConnectError و مشابه) را به ادمین اسپم نکن
+    transient = isinstance(err, (NetworkError, TimedOut)) or (
+        "ConnectError" in err_text
+        or "ReadError" in err_text
+        or "RemoteProtocolError" in err_text
+        or "timed out" in err_text.lower()
+    )
 
+    if transient:
+        logger.warning("خطای موقت شبکه/تلگرام: %s", err)
+        return
+
+    logger.exception("خطای مدیریت نشده: %s | error=%s", update, err)
     for admin_id in NOTIFY_IDS:
         try:
             await context.bot.send_message(
                 chat_id=admin_id,
-                text=f"⚠️ <b>خطای بحرانی</b>\n\n<code>{context.error}</code>",
+                text=f"⚠️ <b>خطای بحرانی</b>\n\n<code>{err}</code>",
                 parse_mode="HTML",
             )
         except Exception:
@@ -206,21 +220,39 @@ def main() -> None:
     logger.info("شروع ربات Falcon VPN...")
     logger.info("MARZBAN_URL=%s", MARZBAN_URL)
 
-    # تایم‌اوت بالاتر برای getFile/دانلود رسید؛ روی بعضی VPS اتصال تلگرام ناپایدار است.
-    tg_request = HTTPXRequest(
+    # تایم‌اوت بالاتر + ترجیح IPv4 برای پایداری getUpdates روی بعضی VPSها
+    import inspect
+
+    httpx_kwargs: dict = {}
+    try:
+        import httpx
+
+        httpx_kwargs["transport"] = httpx.AsyncHTTPTransport(local_address="0.0.0.0")
+    except Exception:
+        httpx_kwargs = {}
+
+    req_common = dict(
         connection_pool_size=16,
         connect_timeout=30.0,
         read_timeout=45.0,
         write_timeout=45.0,
         pool_timeout=10.0,
     )
-    tg_updates_request = HTTPXRequest(
-        connection_pool_size=4,
+    upd_common = dict(
+        connection_pool_size=8,
         connect_timeout=30.0,
-        read_timeout=45.0,
+        read_timeout=90.0,
         write_timeout=45.0,
-        pool_timeout=10.0,
+        pool_timeout=20.0,
     )
+    if "httpx_kwargs" in inspect.signature(HTTPXRequest.__init__).parameters and httpx_kwargs:
+        req_common["httpx_kwargs"] = httpx_kwargs
+        upd_common["httpx_kwargs"] = httpx_kwargs
+
+    # تایم‌اوت‌ها فقط روی HTTPXRequest تنظیم می‌شوند؛
+    # اگر همزمان request instance بدهیم، builder.connect_timeout و مشابه crash می‌دهند.
+    tg_request = HTTPXRequest(**req_common)
+    tg_updates_request = HTTPXRequest(**upd_common)
     app = (
         Application.builder()
         .token(TOKEN)

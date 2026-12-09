@@ -59,13 +59,17 @@ VLESS_OLD = (
 )
 VLESS_READY = (
     "vless://11111111-1111-1111-1111-111111111111@example.com:443"
-    "?security=reality&type=tcp&flow=xtls-rprx-vision#ready"
+    "?security=reality&type=tcp&sni=www.cloudflare.com#ready"
+)
+VLESS_VISION = (
+    "vless://11111111-1111-1111-1111-111111111111@example.com:443"
+    "?security=reality&type=tcp&flow=xtls-rprx-vision#vision"
 )
 
 
 class DirectLinkTests(unittest.TestCase):
-    def test_prefers_port_443_with_vision(self) -> None:
-        payload = {"links": [VLESS_OLD, VLESS, VLESS_READY]}
+    def test_prefers_port_443_without_vision(self) -> None:
+        payload = {"links": [VLESS_OLD, VLESS, VLESS_VISION, VLESS_READY]}
         self.assertEqual(extract_direct_link(payload), VLESS_READY)
 
     def test_returns_none_without_vless(self) -> None:

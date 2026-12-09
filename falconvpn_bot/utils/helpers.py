@@ -99,12 +99,18 @@ def random_config_name(max_len: int = 12) -> str:
 def sanitize_config_name(raw: str, *, max_len: int = 20) -> str | None:
     """نام کانفیگ: حروف انگلیسی a-z، عدد 0-9 و زیرخط (_).
 
-    فارسی و بقیه نمادها رد می‌شوند تا با قوانین یوزرنیم Marzban سازگار بماند.
+    فارسی و بقیه نمادها رد می‌شوند. اگر نام معتبر ولی بلندتر از سقف مجاز
+    (به‌خاطر محدودیت ۳۲ کاراکتر یوزرنیم Marzban) باشد، تا ``max_len`` بریده می‌شود.
     """
     limit = max(2, min(20, int(max_len or 20)))
     text = (raw or "").strip().lower()
-    if not text or not re.fullmatch(rf"[a-z0-9_]{{2,{limit}}}", text):
+    # فقط a-z / 0-9 / _ — بدون محدودیت طول در این مرحله
+    if not text or not re.fullmatch(r"[a-z0-9_]+", text):
         return None
+    if len(text) < 2:
+        return None
+    # سقف طول به‌خاطر پیشوند falcon_{telegram_id}_
+    text = text[:limit]
     # فقط زیرخط نباشد؛ حداقل یک حرف یا عدد لازم است
     if not re.search(r"[a-z0-9]", text):
         return None
@@ -231,12 +237,14 @@ def extract_direct_link(user_data: dict | None) -> str | None:
     if not vless:
         return None
 
-    def rank(link: str) -> tuple[int, int, int]:
+    def rank(link: str) -> tuple[int, int, int, int]:
         lower = link.lower()
         return (
             ":443?" in lower or ":443#" in lower,
-            "flow=xtls-rprx-vision" in lower,
             "security=reality" in lower,
+            # بدون Vision سازگاری بهتری روی کلاینت‌های مختلف دارد
+            "flow=xtls-rprx-vision" not in lower,
+            "sni=www.cloudflare.com" in lower or "sni=www.google.com" in lower,
         )
 
     return max(vless, key=rank)

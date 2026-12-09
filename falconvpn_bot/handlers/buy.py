@@ -503,8 +503,10 @@ def _parse_config_names(
             return (
                 None,
                 f"نام «{token}» معتبر نیست. فقط حروف انگلیسی a-z، عدد و _ "
-                f"و طول ۲ تا {to_fa_digits(max_len)} کاراکتر مجاز است "
-                f"(فارسی و فاصله مجاز نیست).",
+                f"مجاز است (فارسی، فاصله و نمادهای دیگر نه). "
+                f"حداقل ۲ کاراکتر؛ اگر خیلی بلند باشد تا "
+                f"{to_fa_digits(max_len)} کاراکتر کوتاه می‌شود.\n"
+                f"مثال: <code>ashkan</code> یا <code>ashkan_01</code>",
             )
         names.append(cleaned)
     if len(set(names)) != len(names):
@@ -623,8 +625,8 @@ async def finish_checkout(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     if requested_names and not config_names:
         await _safe_reply(
             update,
-            f"نام کانفیگ معتبر نیست. فقط حروف انگلیسی، عدد و _ "
-            f"با طول ۲ تا {to_fa_digits(max_len)} کاراکتر مجاز است.",
+            "نام کانفیگ معتبر نیست. فقط حروف انگلیسی a-z، عدد و _ مجاز است "
+            f"(حداقل ۲ کاراکتر؛ نام‌های خیلی بلند تا {to_fa_digits(max_len)} کاراکتر کوتاه می‌شوند).",
         )
         return
     config_name = config_names[0] if config_names else None

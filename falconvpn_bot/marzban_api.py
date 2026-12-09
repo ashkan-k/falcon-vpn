@@ -12,9 +12,11 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-# فقط همین اینباند فروخته می‌شود: پورت ۴۴۳ با Reality
+# اینباندهای فروش: ۴۴۳ (اصلی) + ۲۰۸۷ (پشتیبان). بدون Vision برای سازگاری حداکثری کلاینت‌ها.
 SALE_INBOUND_TAG = "VLESS_REALITY_443"
-SALE_FLOW = "xtls-rprx-vision"
+SALE_INBOUND_TAGS = ["VLESS_REALITY_443", "VLESS_REALITY_2087"]
+# خالی = سازگار با تقریباً همه کلاینت‌ها (v2rayNG / Streisand / v2rayN / Hiddify / ...)
+SALE_FLOW = ""
 
 
 class MarzbanAPI:
@@ -76,29 +78,35 @@ class MarzbanAPI:
             if resp.status_code == 200:
                 data = resp.json()
                 tags = [item["tag"] for item in data.get("vless") or [] if item.get("tag")]
-                tag = self.sale_tag or SALE_INBOUND_TAG
-                if tag not in tags:
+                wanted = list(SALE_INBOUND_TAGS)
+                if self.sale_tag and self.sale_tag not in wanted:
+                    wanted.insert(0, self.sale_tag)
+                selected = [t for t in wanted if t in tags] or (
+                    [self.sale_tag] if self.sale_tag in tags else []
+                )
+                if not selected:
                     logger.error(
-                        "اینباند %s در پنل نیست. تگ‌های vless: %s",
-                        tag,
+                        "هیچ اینباند فروشی در پنل نیست. خواسته‌شده=%s موجود=%s",
+                        wanted,
                         tags,
                     )
-                self.inbounds = {"vless": [tag]}
+                    selected = [self.sale_tag or SALE_INBOUND_TAG]
+                self.inbounds = {"vless": selected}
                 logger.info("Inbound فروش: %s", self.inbounds)
             else:
-                self.inbounds = {"vless": [self.sale_tag or SALE_INBOUND_TAG]}
+                self.inbounds = {"vless": list(SALE_INBOUND_TAGS)}
                 logger.warning(
                     "inbounds status=%s — پیش‌فرض %s استفاده شد",
                     resp.status_code,
-                    self.sale_tag or SALE_INBOUND_TAG,
+                    SALE_INBOUND_TAGS,
                 )
         except Exception as exc:
             logger.warning(
                 "خواندن inbound ناموفق، از %s استفاده می‌شود: %s",
-                SALE_INBOUND_TAG,
+                SALE_INBOUND_TAGS,
                 exc,
             )
-            self.inbounds = {"vless": [self.sale_tag or SALE_INBOUND_TAG]}
+            self.inbounds = {"vless": list(SALE_INBOUND_TAGS)}
 
     @property
     def _headers(self) -> dict:
@@ -134,7 +142,7 @@ class MarzbanAPI:
             data_limit_bytes = int(data_limit_gb) * 1024 * 1024 * 1024
 
         proxies = {"vless": {"flow": SALE_FLOW}}
-        inbounds = {"vless": [self.sale_tag or SALE_INBOUND_TAG]}
+        inbounds = self.inbounds or {"vless": list(SALE_INBOUND_TAGS)}
 
         payload = {
             "username": username,
@@ -266,6 +274,37 @@ class MarzbanAPI:
             return None
         except Exception as exc:
             logger.error("خطا در تغییر کاربر Marzban: %s", exc)
+            return None
+
+    async def normalize_sale_proxies(self, username: str) -> Optional[dict]:
+        """حذف Vision و اتصال به هر دو اینباند Reality — UUID حفظ می‌شود."""
+        existing = await self.get_user(username)
+        if not existing:
+            logger.error("normalize_sale_proxies: کاربر %s پیدا نشد", username)
+            return None
+        vless = ((existing.get("proxies") or {}).get("vless")) or {}
+        proxy_body: dict = {"flow": SALE_FLOW}
+        # بدون id مارزبان ممکن است UUID را عوض کند و لینک‌های قبلی بشکند
+        if isinstance(vless, dict) and vless.get("id"):
+            proxy_body["id"] = vless["id"]
+        inbounds = self.inbounds or {"vless": list(SALE_INBOUND_TAGS)}
+        payload = {
+            "proxies": {"vless": proxy_body},
+            "inbounds": inbounds,
+        }
+        try:
+            resp = await self._request("PUT", f"/api/user/{username}", json=payload)
+            if resp.status_code == 200:
+                return resp.json()
+            logger.error(
+                "normalize_sale_proxies ناموفق %s: status=%s body=%s",
+                username,
+                resp.status_code,
+                resp.text,
+            )
+            return None
+        except Exception as exc:
+            logger.error("خطا در normalize_sale_proxies(%s): %s", username, exc)
             return None
 
     async def extend_user(
@@ -401,7 +440,11 @@ class MarzbanAPI:
         """
         from utils.helpers import build_marzban_username, marzban_name_prefix
 
-        base = re.sub(r"[^a-z]", "", (name or "").strip().lower())
+        # حروف انگلیسی + عدد + _ (هم‌راستا با sanitize_config_name)
+        base = re.sub(r"[^a-z0-9_]", "", (name or "").strip().lower())
+        # فقط زیرخط نباشد
+        if base and not re.search(r"[a-z0-9]", base):
+            base = ""
         prefix_len = len(marzban_name_prefix(user_id))
         budget = max(1, 32 - prefix_len)
 
