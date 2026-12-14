@@ -1,0 +1,694 @@
+===== HOST =====
+srv7938188929
+185.202.113.159 172.17.0.1 
+Linux srv7938188929 7.0.0-48-generic #48-Ubuntu SMP PREEMPT_DYNAMIC Wed Dec  2 13:12:37 UTC 2026 x86_64 GNU/Linux
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+NAME="Ubuntu"
+VERSION_ID="26.04"
+VERSION="26.04.1 LTS (Resolute Raccoon)"
+VERSION_CODENAME=resolute
+ID=ubuntu
+ID_LIKE=debian
+HOME_URL="https://www.ubuntu.com/"
+
+2
+               total        used        free      shared  buff/cache   available
+Mem:           1.9Gi       979Mi       165Mi       113Mi       1.1Gi       982Mi
+Swap:             0B          0B          0B
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/vda1        48G  4.8G   43G  11% /
+/dev/vda1        48G  4.8G   43G  11% /
+/dev/vda1        48G  4.8G   43G  11% /
+ 06:12:12 up 6 days, 23:46,  2 users,  load average: 0.07, 0.07, 0.08
+
+===== NETWORK / DNS =====
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+eth0             UP             185.202.113.159/24 fe80::be24:11ff:fe9e:bcd7/64 
+docker0          DOWN           172.17.0.1/16 
+---
+default via 185.202.113.254 dev eth0 proto static 
+172.17.0.0/16 dev docker0 proto kernel scope link src 172.17.0.1 linkdown 
+185.202.113.0/24 dev eth0 proto kernel scope link src 185.202.113.159 
+---
+# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).
+# Do not edit.
+#
+# This file might be symlinked as /etc/resolv.conf. If you're looking at
+# /etc/resolv.conf and seeing this text, you have followed the symlink.
+#
+# This is a dynamic resolv.conf file for connecting local clients to the
+# internal DNS stub resolver of systemd-resolved. This file lists all
+# configured search domains.
+#
+# Run "resolvectl status" to see details about the uplink DNS servers
+# currently in use.
+#
+# Third party programs should typically not access this file directly, but only
+# through the symlink at /etc/resolv.conf. To manage man:resolv.conf(5) in a
+# different way, replace this symlink by a static file or a different symlink.
+#
+# See man:systemd-resolved.service(8) for details about the supported modes of
+# operation for /etc/resolv.conf.
+
+nameserver 127.0.0.53
+options edns0 trust-ad
+search .
+---
+185.202.113.159
+
+===== LISTENING PORTS =====
+LISTEN 0      2048       127.0.0.1:8011       0.0.0.0:*    users:(("gunicorn",pid=95507,fd=3),("gunicorn",pid=95506,fd=3))                            
+LISTEN 0      5          127.0.0.1:8012       0.0.0.0:*    users:(("python3",pid=200608,fd=3))                                                        
+LISTEN 0      2048       127.0.0.1:8000       0.0.0.0:*    users:(("python",pid=203248,fd=9))                                                         
+LISTEN 0      4096         0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=95370,fd=3),("systemd",pid=1,fd=116))                                   
+LISTEN 0      511        127.0.0.1:4443       0.0.0.0:*    users:(("apache2",pid=238350,fd=5),("apache2",pid=238269,fd=5),("apache2",pid=207755,fd=5))
+LISTEN 0      8192               *:443              *:*    users:(("xray",pid=203823,fd=8))                                                           
+LISTEN 0      511                *:80               *:*    users:(("apache2",pid=238350,fd=4),("apache2",pid=238269,fd=4),("apache2",pid=207755,fd=4))
+LISTEN 0      8192               *:2087             *:*    users:(("xray",pid=203823,fd=7))                                                           
+LISTEN 0      4096            [::]:22            [::]:*    users:(("sshd",pid=95370,fd=4),("systemd",pid=1,fd=118))                                   
+
+===== DOCKER =====
+NAMES               IMAGE                     STATUS        PORTS
+marzban-marzban-1   gozargah/marzban:latest   Up 18 hours   
+
+Docker Compose version v5.8.1
+total 20
+drwxr-xr-x 2 root root 4096 Dec  8 07:42 .
+drwxr-xr-x 9 root root 4096 Dec 13 11:21 ..
+-rw-r--r-- 1 root root 3786 Dec  8 07:42 .env
+-rw-r--r-- 1 root root 3777 Dec  7 11:10 .env.bak-xray-20261208_074246
+-rw-r--r-- 1 root root  173 Jul 26 15:40 docker-compose.yml
+total 6688
+drwxr-xr-x  4 root root    4096 Dec 14 06:12 .
+drwxr-xr-x 52 root root    4096 Dec  7 11:11 ..
+-rw-r--r--  1 root root   26703 Dec 13 11:57 _live_dump.json
+drwxr-xr-x  2 root root    4096 Jul 25 12:34 certs
+-rw-r--r--  1 root root    3878 Dec 13 11:59 core.json
+-rw-r--r--  1 root root    3404 Oct 19 11:47 core.json.bak-ios-20261208_072017
+-rw-r--r--  1 root root    3194 Oct 19 09:35 core.json.bak-max-202610191131
+-rw-r--r--  1 root root    3159 Oct 19 09:25 core.json.bak-mss-202610190935
+-rw-r--r--  1 root root    3793 Dec  8 07:44 core.json.bak-perf-20261213_061401
+-rw-r--r--  1 root root    3761 Dec 13 06:14 core.json.bak-up-20261213_063503
+-rw-r--r--  1 root root    3780 Dec 13 06:35 core.json.bak-up2-20261213_065159
+-rw-r--r--  1 root root    3954 Oct 19 07:51 core.json.bak-upload-202610190925
+-rw-r--r--  1 root root    3763 Dec 13 06:51 core.json.bak-vision-20261213_071053
+-rw-r--r--  1 root root 1163264 Dec 14 06:12 db.sqlite3
+-rw-r--r--  1 root root 1048576 Dec  8 07:20 db.sqlite3.bak-ios-20261208_072017
+-rw-r--r--  1 root root 1040384 Dec  7 12:46 db.sqlite3.bak-sni-20261207124708
+-rw-r--r--  1 root root 1146880 Dec 13 07:10 db.sqlite3.bak-vision-20261213_071053
+-rw-r--r--  1 root root 1146880 Dec 13 07:35 db.sqlite3.bak_pingfix2_20261213_073548
+-rw-r--r--  1 root root 1146880 Dec 13 07:35 db.sqlite3.bak_pingfix_20261213_073522
+drwxr-xr-x  2 root root    4096 Dec  8 07:44 xray-core
+-rw-r--r--  1 root root    3878 Dec 13 11:59 xray_config.json
+-rw-r--r--  1 root root    3793 Dec  8 07:44 xray_config.json.bak-20261209_103110
+-rw-r--r--  1 root root    3419 Dec  7 11:10 xray_config.json.bak-ios-20261208_072017
+-rw-r--r--  1 root root    3194 Oct 19 09:35 xray_config.json.bak-max-202610191131
+-rw-r--r--  1 root root    3159 Oct 19 09:25 xray_config.json.bak-mss-202610190935
+-rw-r--r--  1 root root    4048 Dec  9 15:52 xray_config.json.bak-perf-20261213_061401
+-rw-r--r--  1 root root    4014 Dec 13 06:14 xray_config.json.bak-up-20261213_063503
+-rw-r--r--  1 root root    4033 Dec 13 06:35 xray_config.json.bak-up2-20261213_065159
+-rw-r--r--  1 root root    3954 Oct 19 07:51 xray_config.json.bak-upload-202610190925
+-rw-r--r--  1 root root    4016 Dec 13 06:51 xray_config.json.bak-vision-20261213_071053
+-rw-r--r--  1 root root    3980 Dec 13 07:10 xray_config.json.bak_sid_20261213_073637
+-rw-r--r--  1 root root   26014 Dec 13 11:57 xray_config.with_users.json
+
+===== MARZBAN ENV =====
+UVICORN_HOST="0.0.0.0"
+UVICORN_PORT=8000
+XRAY_JSON="/var/lib/marzban/xray_config.json"
+XRAY_SUBSCRIPTION_URL_PREFIX="https://falconplus.ir"
+XRAY_EXECUTABLE_PATH="/var/lib/marzban/xray-core/xray"
+XRAY_ASSETS_PATH="/var/lib/marzban/xray-core"
+SQLALCHEMY_DATABASE_URL = "sqlite:////var/lib/marzban/db.sqlite3"
+===== MARZBAN VERSION / XRAY =====
+import logging
+
+from apscheduler.schedulers.background import BackgroundScheduler
+from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+0.8.4
+
+Xray 25.12.8 (Xray, Penetrates Everything.) 81f8f39 (go1.25.5 linux/amd64)
+A unified platform for anti-censorship.
+
+===== XRAY CONFIG SUMMARY =====
+log {'loglevel': 'warning'}
+dns {'servers': ['1.1.1.1', '8.8.8.8', 'localhost'], 'queryStrategy': 'UseIPv4'}
+outbounds ['DIRECT', 'BLOCK']
+--- INBOUND VLESS_REALITY_2087
+  protocol vless port 2087 listen 0.0.0.0
+  network tcp security reality
+  dest www.google.com:443 xver 0
+  serverNames ['www.google.com', 'google.com', 'falconplus.ir', 'www.falconplus.ir']
+  shortIds ['aabbccddeeff0011', '', 'd6dca68da11bd51e', '1234567890abcdef', '1122334455667788']
+  publicKey 0q4r3BA0r7mJ4Sn5-Eyxrzsx_MxeHTU9ynZiFtXZ2Bc
+  privateKey wEC7F3SplFqn...
+  clients_in_file 0
+--- INBOUND VLESS_REALITY_443
+  protocol vless port 443 listen 0.0.0.0
+  network tcp security reality
+  dest 127.0.0.1:4443 xver 1
+  serverNames ['falconplus.ir', 'www.falconplus.ir']
+  shortIds ['aabbccddeeff0011', '', 'd6dca68da11bd51e', '1234567890abcdef', '1122334455667788']
+  publicKey 0q4r3BA0r7mJ4Sn5-Eyxrzsx_MxeHTU9ynZiFtXZ2Bc
+  privateKey wEC7F3SplFqn...
+  clients_in_file 0
+===== DB STATS =====
+users by status: [<sqlite3.Row object at 0x73f80f77a1d0>, <sqlite3.Row object at 0x73f80f77a230>, <sqlite3.Row object at 0x73f80f77a290>]
+proxy types: [<sqlite3.Row object at 0x73f80f77a230>]
+inbounds: [{'id': 1, 'tag': 'VLESS TCP REALITY'}, {'id': 2, 'tag': 'VMESS TCP REALITY'}, {'id': 3, 'tag': 'TROJAN TCP REALITY'}, {'id': 4, 'tag': 'SHADOWSOCKS TCP'}, {'id': 5, 'tag': 'Shadowsocks TCP'}, {'id': 6, 'tag': 'VLESS_REALITY_443'}, {'id': 7, 'tag': 'VLESS_REALITY_2087'}, {'id': 8, 'tag': 'VLESS_REALITY_2096'}, {'id': 9, 'tag': 'VLESS_XHTTP_2088'}, {'id': 10, 'tag': 'VLESS_REALITY_XHTTP_8443'}]
+hosts:
+  {'id': 2, 'remark': '🚀 Marz ({USERNAME}) [{PROTOCOL} - {TRANSPORT}]', 'address': '{SERVER_IP}', 'port': None, 'inbound_tag': 'VMESS TCP REALITY', 'sni': 'falconplus.ir', 'fingerprint': 'chrome', 'is_disabled': 0, 'security': 'inbound_default', 'alpn': 'none'}
+  {'id': 3, 'remark': '🚀 Marz ({USERNAME}) [{PROTOCOL} - {TRANSPORT}]', 'address': '{SERVER_IP}', 'port': None, 'inbound_tag': 'TROJAN TCP REALITY', 'sni': 'falconplus.ir', 'fingerprint': 'chrome', 'is_disabled': 0, 'security': 'inbound_default', 'alpn': 'none'}
+  {'id': 4, 'remark': '🚀 Marz ({USERNAME}) [{PROTOCOL} - {TRANSPORT}]', 'address': '{SERVER_IP}', 'port': None, 'inbound_tag': 'SHADOWSOCKS TCP', 'sni': 'falconplus.ir', 'fingerprint': 'none', 'is_disabled': 0, 'security': 'inbound_default', 'alpn': 'none'}
+  {'id': 5, 'remark': '🚀 Marz ({USERNAME}) [{PROTOCOL} - {TRANSPORT}]', 'address': '{SERVER_IP}', 'port': None, 'inbound_tag': 'VLESS TCP REALITY', 'sni': 'falconplus.ir', 'fingerprint': 'chrome', 'is_disabled': 0, 'security': 'inbound_default', 'alpn': 'none'}
+  {'id': 6, 'remark': 'ws-main', 'address': 'falconplus.ir', 'port': None, 'inbound_tag': 'VLESS TCP REALITY', 'sni': 'falconplus.ir', 'fingerprint': 'chrome', 'is_disabled': 1, 'security': 'tls', 'alpn': 'http/1.1'}
+  {'id': 7, 'remark': '🚀 Marz ({USERNAME}) [{PROTOCOL} - {TRANSPORT}]', 'address': '{SERVER_IP}', 'port': None, 'inbound_tag': 'Shadowsocks TCP', 'sni': 'falconplus.ir', 'fingerprint': 'none', 'is_disabled': 0, 'security': 'inbound_default', 'alpn': 'none'}
+  {'id': 10, 'remark': '🚀 Marz ({USERNAME}) [{PROTOCOL} - {TRANSPORT}]', 'address': '{SERVER_IP}', 'port': None, 'inbound_tag': 'VLESS_REALITY_2096', 'sni': 'falconplus.ir', 'fingerprint': 'chrome', 'is_disabled': 0, 'security': 'inbound_default', 'alpn': 'none'}
+  {'id': 12, 'remark': '🚀 Marz ({USERNAME}) [{PROTOCOL} - {TRANSPORT}]', 'address': '{SERVER_IP}', 'port': None, 'inbound_tag': 'VLESS_XHTTP_2088', 'sni': 'falconplus.ir', 'fingerprint': 'chrome', 'is_disabled': 0, 'security': 'inbound_default', 'alpn': 'none'}
+  {'id': 34, 'remark': 'Falcon Fast Upload ({USERNAME})', 'address': 'falconplus.ir', 'port': 8443, 'inbound_tag': 'VLESS_REALITY_XHTTP_8443', 'sni': 'falconplus.ir', 'fingerprint': 'chrome', 'is_disabled': 0, 'security': 'inbound_default', 'alpn': 'none'}
+  {'id': 35, 'remark': 'Falcon Fast Upload IP ({USERNAME})', 'address': '{SERVER_IP}', 'port': 8443, 'inbound_tag': 'VLESS_REALITY_XHTTP_8443', 'sni': 'falconplus.ir', 'fingerprint': 'chrome', 'is_disabled': 0, 'security': 'inbound_default', 'alpn': 'none'}
+  {'id': 36, 'remark': 'Falcon Alt 2087 ({USERNAME})', 'address': 'falconplus.ir', 'port': 2087, 'inbound_tag': 'VLESS_REALITY_2087', 'sni': 'www.google.com', 'fingerprint': 'chrome', 'is_disabled': 0, 'security': 'inbound_default', 'alpn': 'none'}
+  {'id': 37, 'remark': 'Falcon iOS/Android ({USERNAME})', 'address': 'falconplus.ir', 'port': 443, 'inbound_tag': 'VLESS_REALITY_443', 'sni': 'falconplus.ir', 'fingerprint': 'chrome', 'is_disabled': 0, 'security': 'inbound_default', 'alpn': 'none'}
+  {'id': 38, 'remark': 'Falcon IP ({USERNAME})', 'address': '{SERVER_IP}', 'port': 443, 'inbound_tag': 'VLESS_REALITY_443', 'sni': 'falconplus.ir', 'fingerprint': 'chrome', 'is_disabled': 0, 'security': 'inbound_default', 'alpn': 'none'}
+===== APACHE =====
+Server version: Apache/2.4.66 (Ubuntu)
+Server built:   2026-12-10T13:47:31
+VirtualHost configuration:
+127.0.0.1:4443         falconplus.ir (/etc/apache2/sites-enabled/falconplus-ssl.conf:2)
+*:80                   falconplus.ir (/etc/apache2/sites-enabled/falconplus.conf:1)
+ServerRoot: "/etc/apache2"
+Main DocumentRoot: "/var/www/html"
+Main ErrorLog: "/var/log/apache2/error.log"
+Mutex watchdog-callback: using_defaults
+Mutex rewrite-map: using_defaults
+Mutex ssl-stapling-refresh: using_defaults
+Mutex ssl-stapling: using_defaults
+Mutex proxy: using_defaults
+Mutex ssl-cache: using_defaults
+Mutex default: dir="/run/apache2/" mechanism=default 
+PidFile: "/run/apache2/apache2.pid"
+Define: DUMP_VHOSTS
+Define: DUMP_RUN_CFG
+User: name="www-data" id=33
+Group: name="www-data" id=33
+
+# Falcon: public HTTP only. HTTPS terminates via Xray Reality -> 127.0.0.1:4443
+Listen 80
+    Listen 127.0.0.1:4443
+    Listen 127.0.0.1:4443
+
+--- falconplus-ssl.conf head ---
+<IfModule mod_ssl.c>
+<VirtualHost 127.0.0.1:4443>
+    RemoteIPProxyProtocol On
+    # Reality fallback: keep handshakes short
+    # Every TLS attempt on :443 opens one connection here; a stuck one must
+    # not hold a worker for 300s (that wedged the whole 443 inbound).
+    Timeout 20
+    KeepAlive On
+    KeepAliveTimeout 2
+    MaxKeepAliveRequests 50
+    RequestReadTimeout header=10 body=20
+    ServerName falconplus.ir
+    ServerAlias www.falconplus.ir
+
+    DocumentRoot /var/www/html
+
+    ProxyPreserveHost On
+    RequestHeader set X-Forwarded-Proto "https"
+
+    Alias /falcon-static/ /opt/falcon-admin/staticfiles/
+    Alias /falcon-media/receipts/ /var/lib/falcon/media/receipts/
+    <Directory /opt/falcon-admin/staticfiles>
+        Require all granted
+    </Directory>
+    <Directory /var/lib/falcon/media/receipts>
+        Require all granted
+    </Directory>
+    ProxyPass /falcon-static/ !
+    ProxyPass /falcon-media/ !
+
+    ProxyPass /falcon/ http://127.0.0.1:8011/falcon/
+    ProxyPassReverse /falcon/ http://127.0.0.1:8011/falcon/
+
+    ProxyPass /s/ http://127.0.0.1:8011/s/
+    ProxyPassReverse /s/ http://127.0.0.1:8011/s/
+
+    ProxyPass /dashboard/ http://127.0.0.1:8000/dashboard/
+    ProxyPassReverse /dashboard/ http://127.0.0.1:8000/dashboard/
+    ProxyPass /api/ http://127.0.0.1:8000/api/
+    ProxyPassReverse /api/ http://127.0.0.1:8000/api/
+    ProxyPass /sub/ http://127.0.0.1:8012/sub/
+    ProxyPassReverse /sub/ http://127.0.0.1:8012/sub/
+    ProxyPass /statics/ http://127.0.0.1:8000/statics/
+    ProxyPassReverse /statics/ http://127.0.0.1:8000/statics/
+    ProxyPass /assets/ http://127.0.0.1:8000/assets/
+    ProxyPassReverse /assets/ http://127.0.0.1:8000/assets/
+
+    SSLEngine on
+    SSLCertificateFile /etc/letsencrypt/live/falconplus.ir/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/falconplus.ir/privkey.pem
+    Include /etc/letsencrypt/options-ssl-apache.conf
+
+    ErrorLog ${APACHE_LOG_DIR}/falconplus-ssl-error.log
+    CustomLog ${APACHE_LOG_DIR}/falconplus-ssl-access.log combined
+</VirtualHost>
+</IfModule>
+--- falconplus.conf head ---
+<VirtualHost *:80>
+    ServerName falconplus.ir
+    ServerAlias www.falconplus.ir 185.202.113.159
+
+    DocumentRoot /var/www/html
+
+    Alias /.well-known/acme-challenge/ /var/www/certbot/.well-known/acme-challenge/
+    <Directory /var/www/certbot/.well-known/acme-challenge>
+        Options None
+        AllowOverride None
+        Require all granted
+    </Directory>
+
+    ProxyPreserveHost On
+    RequestHeader set X-Forwarded-Proto "http"
+
+    Alias /falcon-static/ /opt/falcon-admin/staticfiles/
+    Alias /falcon-media/receipts/ /var/lib/falcon/media/receipts/
+    <Directory /opt/falcon-admin/staticfiles>
+        Require all granted
+    </Directory>
+    <Directory /var/lib/falcon/media/receipts>
+        Require all granted
+    </Directory>
+    ProxyPass /falcon-static/ !
+    ProxyPass /falcon-media/ !
+    ProxyPass /.well-known/ !
+
+    # Keep HTTP proxy for IP access; redirect domain to HTTPS
+    RewriteEngine On
+    RewriteCond %{REQUEST_URI} !^/.well-known/acme-challenge/
+    RewriteCond %{HTTP_HOST} ^(www\.)?falconplus\.ir$ [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [END,NE,R=permanent]
+
+    ProxyPass /falcon/ http://127.0.0.1:8011/falcon/
+    ProxyPassReverse /falcon/ http://127.0.0.1:8011/falcon/
+
+    ProxyPass /s/ http://127.0.0.1:8011/s/
+    ProxyPassReverse /s/ http://127.0.0.1:8011/s/
+
+===== SYSTEMD / SERVICES =====
+  apache-htcacheclean.service loaded active running Disk Cache Cleaning Daemon for Apache HTTP Server
+  apache2.service             loaded active running The Apache HTTP Server
+  docker.service              loaded active running Docker Application Container Engine
+  falcon-admin.service        loaded active running Falcon VPN admin panel
+  falcon-bot.service          loaded active running Falcon VPN Telegram bot
+  falcon-sub-inject.service   loaded active running Falcon subscription fragment injector
+
+certbot.service                                                               static          -
+falcon-admin.service                                                          enabled         enabled
+falcon-bot.service                                                            enabled         enabled
+falcon-fq-bbr.service                                                         enabled         enabled
+falcon-hysteria2.service                                                      disabled        enabled
+falcon-mss-upload.service                                                     enabled         enabled
+falcon-sub-inject.service                                                     enabled         enabled
+certbot.timer                                                                 enabled         enabled
+
+===== FALCON / BOT RELATED =====
+total 36
+drwxr-xr-x  9 root     root     4096 Dec 13 11:21 .
+drwxr-xr-x 19 root     root     4096 Dec  7 06:26 ..
+drwxrwxrwx  9 root     root     4096 Dec 13 06:55 cisia_monitor
+drwx--x--x  4 root     root     4096 Dec  7 11:06 containerd
+drwxrwxrwx  8 www-data www-data 4096 Dec  9 11:18 falcon-admin
+drwxr-xr-x  2 root     root     4096 Dec  9 11:18 falcon-admin-backups
+drwxr-xr-x  2 root     root     4096 Dec 13 07:52 falcon-sub-inject
+drwxr-xr-x  2 root     root     4096 Dec 13 11:21 hysteria
+drwxr-xr-x  2 root     root     4096 Dec  8 07:42 marzban
+/opt/falcon-admin:
+total 116
+drwxrwxrwx 8 www-data www-data 4096 Dec  9 11:18 .
+drwxr-xr-x 9 root     root     4096 Dec 13 11:21 ..
+-rw-rw-rw- 1 root     root      633 Dec  9 11:18 .env
+-rw-rw-rw- 1 root     root       68 Jul 27 12:30 .gitignore
+drwxr-xr-x 5 root     root     4096 Dec  7 11:10 .venv
+-rw-rw-rw- 1 root     root     1866 Jul 27 12:30 README.md
+-rw-rw-rw- 1 root     root     2874 Oct 31 08:28 _tmp_seed_plans.py
+drwxrwxrwx 3 www-data www-data 4096 Dec  9 11:18 config
+-rw-rw-rw- 1 root     root     6295 Dec  1 16:06 deploy_remote.py
+-rw-rw-rw- 1 root     root      684 Dec  1 16:06 manage.py
+drwxrwxrwx 6 www-data www-data 4096 Dec  9 11:18 panel
+-rw-rw-rw- 1 root     root     5005 Dec  1 16:06 qa_features_playwright.py
+-rw-rw-rw- 1 root     root     5733 Dec  1 16:06 qa_full_features_playwright.py
+-rw-rw-rw- 1 root     root     3393 Dec  1 16:06 qa_panel_playwright.py
+-rw-rw-rw- 1 root     root     2013 Dec  1 16:06 qa_prod_playwright.py
+-rw-rw-rw- 1 root     root     2283 Dec  1 16:06 qa_server_err.txt
+-rw-rw-rw- 1 root     root      257 Dec  1 16:06 qa_server_out.txt
+-rw-rw-rw- 1 root     root     3896 Dec  1 16:06 qa_volume_alert_live.py
+-rw-rw-rw- 1 root     root      103 Dec  1 16:06 requirements.txt
+-rwxrwxrwx 1 root     root       90 Jul 27 12:30 run.bat
+-rw-rw-rw- 1 root     root     2507 Dec  1 16:06 send_volume_test.py
+drwxrwxrwx 4 www-data www-data 4096 Dec  6 10:28 static
+drwxr-xr-x 5 root     root     4096 Dec  7 11:10 staticfiles
+drwxrwxrwx 6 www-data www-data 4096 Dec  9 11:01 templates
+-rw-rw-rw- 1 root     root     2006 Dec  1 16:06 verify_prod_features.py
+-rw-rw-rw- 1 root     root      799 Dec  1 16:06 verify_renew_help.py
+
+/opt/falcon-admin-backups:
+total 21636
+drwxr-xr-x 2 root root    4096 Dec  9 11:18 .
+drwxr-xr-x 9 root root    4096 Dec 13 11:21 ..
+-rw-r--r-- 1 root root 7292453 Dec  9 11:08 pre_20261209_110825.tgz
+-rw-r--r-- 1 root root 7291560 Dec  9 11:18 pre_20261209_111845.tgz
+-rw-r--r-- 1 root root  272518 Dec  8 05:47 pre_outbound_20261208_054736.tgz
+-rw-r--r-- 1 root root 7279165 Dec  7 12:56 pre_servers_20261207_125626.tgz
+
+/opt/falcon-sub-inject:
+total 16
+drwxr-xr-x 2 root root 4096 Dec 13 07:52 .
+drwxr-xr-x 9 root root 4096 Dec 13 11:21 ..
+-rw-r--r-- 1 root root 6820 Dec 13 11:30 app.py
+total 12
+drwxr-x---  3 root www-data 4096 Oct 19 08:34 .
+drwxr-xr-x 52 root root     4096 Dec  7 11:11 ..
+drwxr-xr-x  3 root www-data 4096 Oct 19 08:34 media
+
+root       95506       1  0 Dec10 ?        00:00:41 /opt/falcon-admin/.venv/bin/python3.12 /opt/falcon-admin/.venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8011 --workers 1 --threads 4 --timeout 60
+root       95507   95506  0 Dec10 ?        00:00:36 /opt/falcon-admin/.venv/bin/python3.12 /opt/falcon-admin/.venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8011 --workers 1 --threads 4 --timeout 60
+root       95510       1  0 Dec10 ?        00:00:32 /root/falcon-bot/venv/bin/python main.py
+root      189043       1  0 Dec13 ?        00:00:00 SCREEN -dmS cisia bash -c source .venv/bin/activate && exec python bot.py >> logs/bot.log 2>&1
+root      189045  189043  0 Dec13 pts/1    00:00:58 python bot.py
+root      200608       1  0 Dec13 ?        00:00:09 /usr/bin/python3 /opt/falcon-sub-inject/app.py
+
+/etc/systemd/system/backpack-monitor.service
+/etc/systemd/system/chronyd.service
+/etc/systemd/system/falcon-admin.service
+/etc/systemd/system/falcon-bot.service
+/etc/systemd/system/falcon-fq-bbr.service
+/etc/systemd/system/falcon-hysteria2.service
+/etc/systemd/system/falcon-mss-upload.service
+/etc/systemd/system/falcon-sub-inject.service
+==== /etc/systemd/system/falcon-admin.service ====
+[Unit]
+Description=Falcon VPN admin panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/falcon-admin
+EnvironmentFile=/opt/falcon-admin/.env
+ExecStart=/opt/falcon-admin/.venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8011 --workers 1 --threads 4 --timeout 60
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+==== /etc/systemd/system/falcon-bot.service ====
+[Unit]
+Description=Falcon VPN Telegram bot
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/falcon-bot
+EnvironmentFile=/root/falcon-bot/.env
+ExecStart=/root/falcon-bot/venv/bin/python main.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+==== /etc/systemd/system/falcon-fq-bbr.service ====
+[Unit]
+Description=Falcon VPN: fq/BBR + disable ECN/TFO
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/sbin/tc qdisc replace dev eth0 root fq flow_limit 500 quantum 3028 initial_quantum 15140 limit 20000
+ExecStart=/sbin/ip link set dev eth0 txqueuelen 20000
+ExecStart=/sbin/sysctl -w net.ipv4.tcp_congestion_control=bbr
+ExecStart=/sbin/sysctl -w net.core.default_qdisc=fq
+ExecStart=/sbin/sysctl -w net.ipv4.tcp_ecn=0
+ExecStart=/sbin/sysctl -w net.ipv4.tcp_fastopen=0
+# MSS is owned by falcon-mss-upload.service (hard 1200 on all TCP kills Telegram upload)
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+==== /etc/systemd/system/falcon-hysteria2.service ====
+[Unit]
+Description=Falcon Hysteria2 upload test
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/hysteria/hysteria server -c /opt/hysteria/config.yaml
+Restart=always
+RestartSec=2
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target
+==== /etc/systemd/system/falcon-mss-upload.service ====
+[Unit]
+Description=Falcon TCPMSS upload-safe clamps
+After=network-online.target falcon-fq-bbr.service
+Wants=network-online.target
+Requires=falcon-fq-bbr.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/falcon-mss-upload.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+==== /etc/systemd/system/falcon-sub-inject.service ====
+[Unit]
+Description=Falcon subscription fragment injector
+After=network.target docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/falcon-sub-inject
+ExecStart=/usr/bin/python3 /opt/falcon-sub-inject/app.py
+Restart=always
+RestartSec=2
+User=root
+
+[Install]
+WantedBy=multi-user.target
+==== /etc/systemd/system/falcon-bot.service ====
+[Unit]
+Description=Falcon VPN Telegram bot
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/falcon-bot
+EnvironmentFile=/root/falcon-bot/.env
+ExecStart=/root/falcon-bot/venv/bin/python main.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+==== /etc/systemd/system/falcon-sub-inject.service ====
+[Unit]
+Description=Falcon subscription fragment injector
+After=network.target docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/falcon-sub-inject
+ExecStart=/usr/bin/python3 /opt/falcon-sub-inject/app.py
+Restart=always
+RestartSec=2
+User=root
+
+[Install]
+WantedBy=multi-user.target
+
+===== PACKAGES VPN-RELATED =====
+ii  apache2                                          2.4.66-2ubuntu2.10                         amd64        Apache HTTP Server
+ii  apache2-bin                                      2.4.66-2ubuntu2.10                         amd64        Apache HTTP Server (modules and other binary files)
+ii  apache2-data                                     2.4.66-2ubuntu2.10                         all          Apache HTTP Server (common files)
+ii  apache2-utils                                    2.4.66-2ubuntu2.10                         amd64        Apache HTTP Server (utility programs for web servers)
+ii  certbot                                          4.0.0-4                                    all          automatically configure HTTPS using Let's Encrypt
+ii  docker-buildx-plugin                             0.39.1-1~ubuntu.26.04~resolute             amd64        Docker Buildx plugin extends build capabilities with BuildKit.
+ii  docker-ce                                        5:29.10.1-1~ubuntu.26.04~resolute          amd64        Docker: the open-source application container engine
+ii  docker-ce-cli                                    5:29.10.1-1~ubuntu.26.04~resolute          amd64        Docker CLI: the open-source application container engine
+ii  docker-ce-rootless-extras                        5:29.10.1-1~ubuntu.26.04~resolute          amd64        Rootless support for Docker.
+ii  docker-compose-plugin                            5.8.1-1~ubuntu.26.04~resolute              amd64        Docker Compose (V2) plugin for the Docker CLI.
+ii  libapr1t64:amd64                                 1.7.6-3                                    amd64        Apache Portable Runtime Library
+ii  libaprutil1-dbd-sqlite3:amd64                    1.6.3-3ubuntu3.1                           amd64        Apache Portable Runtime Utility Library - SQLite3 Driver
+ii  libaprutil1-ldap:amd64                           1.6.3-3ubuntu3.1                           amd64        Apache Portable Runtime Utility Library - LDAP Driver
+ii  libaprutil1t64:amd64                             1.6.3-3ubuntu3.1                           amd64        Apache Portable Runtime Utility Library
+ii  python3-certbot                                  4.0.0-4                                    all          main library for certbot
+ii  python3-certbot-apache                           4.0.0-3                                    all          Apache plugin for Certbot
+
+/usr/sbin/apache2
+/usr/bin/docker
+/usr/bin/certbot
+geoip.dat
+geosite.dat
+xray
+
+===== SSL CERT =====
+total 12
+drwxr-xr-x 2 root root 4096 Dec  7 11:11 .
+drwx------ 3 root root 4096 Dec  7 11:11 ..
+-rw-r--r-- 1 root root  692 Dec  7 11:11 README
+lrwxrwxrwx 1 root root   37 Dec  7 11:11 cert.pem -> ../../archive/falconplus.ir/cert1.pem
+lrwxrwxrwx 1 root root   38 Dec  7 11:11 chain.pem -> ../../archive/falconplus.ir/chain1.pem
+lrwxrwxrwx 1 root root   42 Dec  7 11:11 fullchain.pem -> ../../archive/falconplus.ir/fullchain1.pem
+lrwxrwxrwx 1 root root   40 Dec  7 11:11 privkey.pem -> ../../archive/falconplus.ir/privkey1.pem
+subject=CN=falconplus.ir
+notBefore=Dec  7 10:12:52 2026 GMT
+notAfter=Mar  7 10:12:51 2027 GMT
+issuer=C=US, O=Let's Encrypt, CN=YE1
+
+===== FIREWALL =====
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), deny (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+22/tcp                     ALLOW IN    Anywhere                  
+80/tcp                     ALLOW IN    Anywhere                  
+443/tcp                    ALLOW IN    Anywhere                  
+2087/tcp                   ALLOW IN    Anywhere                  
+8443/tcp                   ALLOW IN    Anywhere                   # Falcon XHTTP upload
+443/udp                    ALLOW IN    Anywhere                   # Falcon Hysteria2
+22/tcp (v6)                ALLOW IN    Anywhere (v6)             
+80/tcp (v6)                ALLOW IN    Anywhere (v6)             
+443/tcp (v6)               ALLOW IN    Anywhere (v6)             
+2087/tcp (v6)              ALLOW IN    Anywhere (v6)             
+8443/tcp (v6)              ALLOW IN    Anywhere (v6)              # Falcon XHTTP upload
+443/udp (v6)               ALLOW IN    Anywhere (v6)              # Falcon Hysteria2
+
+Chain INPUT (policy DROP)
+target     prot opt source               destination         
+ufw-before-logging-input  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-before-input  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-after-input  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-after-logging-input  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-reject-input  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-track-input  all  --  0.0.0.0/0            0.0.0.0/0           
+
+Chain FORWARD (policy DROP)
+target     prot opt source               destination         
+DOCKER-USER  all  --  0.0.0.0/0            0.0.0.0/0           
+DOCKER-FORWARD  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-before-logging-forward  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-before-forward  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-after-forward  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-after-logging-forward  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-reject-forward  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-track-forward  all  --  0.0.0.0/0            0.0.0.0/0           
+
+Chain OUTPUT (policy ACCEPT)
+target     prot opt source               destination         
+ufw-before-logging-output  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-before-output  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-after-output  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-after-logging-output  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-reject-output  all  --  0.0.0.0/0            0.0.0.0/0           
+ufw-track-output  all  --  0.0.0.0/0            0.0.0.0/0           
+
+Chain DOCKER (1 references)
+target     prot opt source               destination         
+DROP       all  --  0.0.0.0/0            0.0.0.0/0           
+
+Chain DOCKER-BRIDGE (1 references)
+target     prot opt source               destination         
+DOCKER     all  --  0.0.0.0/0            0.0.0.0/0           
+
+Chain DOCKER-CT (1 references)
+target     prot opt source               destination         
+ACCEPT     all  --  0.0.0.0/0            0.0.0.0/0            ctstate RELATED,ESTABLISHED
+table ip nat {
+	chain DOCKER {
+	}
+
+	chain PREROUTING {
+		type nat hook prerouting priority dstnat; policy accept;
+		fib daddr type local counter packets 1722597 bytes 107704177 jump DOCKER
+	}
+
+	chain OUTPUT {
+		type nat hook output priority dstnat; policy accept;
+		ip daddr != 127.0.0.0/8 fib daddr type local counter packets 274 bytes 17224 jump DOCKER
+	}
+
+	chain POSTROUTING {
+		type nat hook postrouting priority srcnat; policy accept;
+		ip saddr 172.17.0.0/16 oifname != "docker0" counter packets 0 bytes 0 masquerade
+	}
+}
+table ip filter {
+
+===== CRON =====
+# Edit this file to introduce tasks to be run by cron.
+# 
+# Each task to run has to be defined through a single line
+# indicating with different fields when the task will be run
+# and what command to run for the task
+# 
+# To define the time you can provide concrete values for
+# minute (m), hour (h), day of month (dom), month (mon),
+# and day of week (dow) or use '*' in these fields (for 'any').
+# 
+# Notice that tasks will be started based on the cron's system
+# daemon's notion of time and timezones.
+# 
+# Output of the crontab jobs (including errors) is sent through
+# email to the user the crontab file belongs to (unless redirected).
+# 
+# For example, you can run a backup of all your user accounts
+# at 5 a.m every week with:
+# 0 5 * * 1 tar -zcf /var/backups/home.tgz /home/
+# 
+# For more information see the manual pages of crontab(5) and cron(8)
+# 
+# m h  dom mon dow   command
+@reboot cd /opt/cisia_monitor && screen -dmS cisia bash -c 'source .venv/bin/activate && exec python bot.py >> logs/bot.log 2>&1'
+certbot
+e2scrub_all
+falcon-443-guard
+/etc/cron.d/certbot:# /etc/cron.d/certbot: crontab entries for the certbot package
+/etc/cron.d/certbot:#
+/etc/cron.d/certbot:# Upstream recommends attempting renewal twice a day
+/etc/cron.d/certbot:#
+/etc/cron.d/certbot:# Eventually, this will be an opportunity to validate certificates
+/etc/cron.d/certbot:# haven't been revoked, etc.  Renewal will only occur if expiration
+/etc/cron.d/certbot:# is within 30 days.
+/etc/cron.d/certbot:#
+/etc/cron.d/certbot:# Important Note!  This cronjob will NOT be executed if you are
+/etc/cron.d/certbot:# running systemd as your init system.  If you are running systemd,
+/etc/cron.d/certbot:# the cronjob.timer function takes precedence over this cronjob.  For
+/etc/cron.d/certbot:# more details, see the systemd.timer manpage, or use systemctl show
+/etc/cron.d/certbot:# certbot.timer.
+/etc/cron.d/certbot:SHELL=/bin/sh
+/etc/cron.d/certbot:PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+/etc/cron.d/certbot:0 */12 * * * root test -x /usr/bin/certbot -a \! -d /run/systemd/system && perl -e 'sleep int(rand(43200))' && certbot -q renew --no-random-sleep-on-renew
+/etc/cron.d/e2scrub_all:30 3 * * 0 root test -e /run/systemd/system || SERVICE_MODE=1 /usr/libexec/e2fsprogs/e2scrub_all_cron
+/etc/cron.d/e2scrub_all:10 3 * * * root test -e /run/systemd/system || SERVICE_MODE=1 /sbin/e2scrub_all -A -r
+/etc/cron.d/falcon-443-guard:*/2 * * * * root /usr/local/bin/falcon-443-guard.sh
+
+===== DISK PATHS KEY =====
+68M	/var/lib/marzban
+16K	/opt/marzban
+131M	/opt/falcon-admin
+12M	/var/lib/falcon
+8.0K	/var/www/html
+
+===== DONE =====
