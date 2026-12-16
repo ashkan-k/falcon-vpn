@@ -22,7 +22,7 @@ import paramiko
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-HOST = "76.13.146.52"
+HOST = "185.202.113.159"
 USER = "root"
 PASSWORD = os.getenv("FALCON_VPS_PASSWORD", "")
 if not PASSWORD:
