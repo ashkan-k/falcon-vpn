@@ -1,0 +1,344 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | لاگ {{ user.user_id }}{% endblock %}
+{% block content %}
+<div class="page-header page-header-with-back">
+  {% url 'panel:logs' as logs_back %}
+  {% include "panel/includes/back_link.html" with back_url=logs_back back_label="بازگشت به لاگ‌ها" %}
+  <div class="page-header-main">
+    <div>
+      <h1 class="page-title">لاگ {{ user.display_name }}</h1>
+      <p class="page-subtitle" dir="ltr">{{ user.user_id }}{% if user.username %} · @{{ user.username }}{% endif %}</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-outline btn-sm" href="{% url 'panel:user_detail' user.user_id %}">صفحه کاربر</a>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-24">
+  <div class="card-header"><span class="card-title">محدودهٔ این لاگ</span></div>
+  <div class="card-body">
+    <p>این صفحه متادیتای قابل‌ثبت همین کاربر را نشان می‌دهد: پروفایل ربات، کیف پول، دعوت، سفارش و پرداخت، پیام‌های ربات، اقدام ادمین، وضعیت مرزبان، مصرف، آخرین آنلاین، و در صورت وجود access log دامنه/IP مقصد. آدرس کامل سایت، محتوای صفحه، چت و تاریخچه مرورگر قابل بازیابی نیست و UUID/لینک کانفیگ هم اینجا چاپ نمی‌شود.</p>
+  </div>
+</div>
+
+<div class="detail-grid">
+  <div>
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">پروفایل ربات</span></div>
+      <div class="card-body">
+        <div class="detail-row"><span class="detail-label">آیدی</span><span class="detail-value" dir="ltr">{{ profile.user_id }}</span></div>
+        <div class="detail-row"><span class="detail-label">یوزرنیم</span><span class="detail-value" dir="ltr">{{ profile.username }}</span></div>
+        <div class="detail-row"><span class="detail-label">نام</span><span class="detail-value">{{ profile.first_name }}</span></div>
+        <div class="detail-row"><span class="detail-label">عضویت</span><span class="detail-value">{{ profile.created_at }}</span></div>
+        <div class="detail-row"><span class="detail-label">ادمین ربات</span><span class="detail-value">{% if profile.is_admin %}بله{% else %}خیر{% endif %}</span></div>
+        <div class="detail-row"><span class="detail-label">کانفیگ اصلی</span><span class="detail-value" dir="ltr">{{ profile.marzban_username }}</span></div>
+        <div class="detail-row"><span class="detail-label">همه کانفیگ‌های دیده‌شده</span><span class="detail-value" dir="ltr">{% for n in usernames %}{{ n }}{% if not forloop.last %} ، {% endif %}{% empty %}—{% endfor %}</span></div>
+        <div class="detail-row"><span class="detail-label">مسدودی</span><span class="detail-value">{% if profile.is_banned %}بله{% else %}خیر{% endif %}</span></div>
+        <div class="detail-row"><span class="detail-label">تست رایگان</span><span class="detail-value">{% if profile.trial_used %}استفاده شده{% else %}استفاده نشده{% endif %}</span></div>
+        {% if profile.trial_credit != None %}
+        <div class="detail-row"><span class="detail-label">اعتبار تست</span><span class="detail-value">{{ profile.trial_credit|fa }}</span></div>
+        {% endif %}
+        {% if profile.invite_rewarded != None %}
+        <div class="detail-row"><span class="detail-label">پاداش دعوت ثبت‌شده</span><span class="detail-value">{{ profile.invite_rewarded|fa }}</span></div>
+        {% endif %}
+        <div class="detail-row"><span class="detail-label">کیف پول</span><span class="detail-value">{{ profile.wallet_balance|toman }} تومان</span></div>
+        <div class="detail-row"><span class="detail-label">معرف</span><span class="detail-value" dir="ltr">{{ profile.referred_by }}</span></div>
+        <div class="detail-row"><span class="detail-label">درصد دعوت</span><span class="detail-value">{{ profile.referral_percent }}</span></div>
+        <div class="detail-row"><span class="detail-label">تعداد سفارش</span><span class="detail-value">{{ profile.order_count|fa }}</span></div>
+        <div class="detail-row"><span class="detail-label">جمع پرداخت‌شده</span><span class="detail-value">{{ profile.paid_sum|toman }} تومان</span></div>
+        <div class="detail-row"><span class="detail-label">برچسب‌ها</span><span class="detail-value">{% for t in profile.tags %}{{ t|fa_tag }} {% empty %}—{% endfor %}</span></div>
+      </div>
+    </div>
+
+    {% for cfg in configs %}
+    <div class="card mb-24">
+      <div class="card-header">
+        <span class="card-title" dir="ltr">{{ cfg.username }}</span>
+        {% if cfg.currently_online %}<span class="badge badge-info">الان آنلاین</span>
+        {% elif cfg.found %}<span class="badge badge-muted">آفلاین / نامشخص</span>
+        {% else %}<span class="badge badge-danger">در Marzban پیدا نشد</span>{% endif %}
+      </div>
+      <div class="card-body">
+        <div class="detail-row"><span class="detail-label">وضعیت</span><span class="detail-value">{{ cfg.status|fa_status }}</span></div>
+        <div class="detail-row"><span class="detail-label">آخرین آنلاین</span><span class="detail-value">{{ cfg.online_at }}</span></div>
+        <div class="detail-row"><span class="detail-label">مصرف فعلی</span><span class="detail-value">{{ cfg.used_traffic }}</span></div>
+        <div class="detail-row"><span class="detail-label">مصرف کل عمر</span><span class="detail-value">{{ cfg.lifetime_used_traffic }}</span></div>
+        <div class="detail-row"><span class="detail-label">سقف حجم</span><span class="detail-value">{{ cfg.data_limit }}</span></div>
+        <div class="detail-row"><span class="detail-label">انقضا</span><span class="detail-value">{{ cfg.expire }}</span></div>
+        <div class="detail-row"><span class="detail-label">ساخته‌شده در مرزبان</span><span class="detail-value">{{ cfg.created_at }}</span></div>
+        <div class="detail-row"><span class="detail-label">آخرین آپدیت ساب</span><span class="detail-value">{{ cfg.sub_updated_at }}</span></div>
+        <div class="detail-row"><span class="detail-label">ابطال ساب</span><span class="detail-value">{{ cfg.sub_revoked_at }}</span></div>
+        <div class="detail-row"><span class="detail-label">اپ / User-Agent ساب</span><span class="detail-value" dir="ltr">{{ cfg.sub_last_user_agent }}</span></div>
+        <div class="detail-row"><span class="detail-label">استراتژی ریست حجم</span><span class="detail-value">{{ cfg.data_limit_reset_strategy }}</span></div>
+        <div class="detail-row"><span class="detail-label">اینباند</span><span class="detail-value" dir="ltr">{{ cfg.inbounds }}</span></div>
+        <div class="detail-row"><span class="detail-label">یادداشت مرزبان</span><span class="detail-value">{{ cfg.note }}</span></div>
+        {% if cfg.usage_nodes %}
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead><tr><th>نود</th><th>مصرف</th></tr></thead>
+            <tbody>
+              {% for n in cfg.usage_nodes %}
+              <tr><td>{{ n.node }}</td><td>{{ n.used }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% empty %}
+    <div class="card mb-24"><div class="card-body"><div class="empty-state">کانفیگ VPN برای این کاربر ثبت نشده.</div></div></div>
+    {% endfor %}
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">ردیف خام مرزبان (بدون UUID و لینک)</span></div>
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead><tr><th>کانفیگ</th><th>وضعیت</th><th>آخرین تغییر وضعیت</th><th>ویرایش</th><th>ادمین مرزبان</th></tr></thead>
+          <tbody>
+            {% for row in sqlite_users %}
+            <tr>
+              <td dir="ltr">{{ row.username }}</td>
+              <td>{{ row.status|fa_status }}</td>
+              <td>{{ row.last_status_change }}</td>
+              <td>{{ row.edit_at }}</td>
+              <td>{{ row.admin_id }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5"><div class="empty-state">{% if sqlite.error %}{{ sqlite.error }}{% else %}دیتابیس مرزبان خوانده نشد یا کاربری پیدا نشد.{% endif %}</div></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">مصرف ساعتی مرزبان</span></div>
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead><tr><th>زمان</th><th>مصرف</th><th>نود</th></tr></thead>
+          <tbody>
+            {% for row in usage_rows %}
+            <tr><td>{{ row.when }}</td><td>{{ row.used }}</td><td>{{ row.node_id }}</td></tr>
+            {% empty %}
+            <tr><td colspan="3"><div class="empty-state">{% if sqlite.error %}{{ sqlite.error }}{% else %}ردیف مصرف ساعتی پیدا نشد.{% endif %}</div></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">اتصال‌ها و دامنه‌های مقصد</span></div>
+      <div class="card-body">
+        {% if not xray.available %}
+        <p class="text-muted">{{ xray.error }} تا وقتی access log در Xray روشن نباشد، IP ورودی و دامنه مقصد ثبت نمی‌شود.</p>
+        {% elif xray.error %}
+        <p class="text-muted">{{ xray.error }}</p>
+        {% endif %}
+        {% if xray.top_destinations %}
+        <div class="table-wrapper mb-16">
+          <table class="data-table">
+            <thead><tr><th>دامنه / مقصد</th><th>تعداد در نمونه لاگ</th></tr></thead>
+            <tbody>
+              {% for d in xray.top_destinations %}
+              <tr><td dir="ltr">{{ d.host }}</td><td>{{ d.count|fa }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+      </div>
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead><tr><th>زمان</th><th>IP کاربر</th><th>مقصد</th><th>مسیر</th><th>نتیجه</th></tr></thead>
+          <tbody>
+            {% for e in xray.events %}
+            <tr>
+              <td dir="ltr">{{ e.time }}</td>
+              <td dir="ltr">{{ e.source_ip }}</td>
+              <td dir="ltr">{{ e.destination }}</td>
+              <td dir="ltr">{{ e.route|default:"—" }}</td>
+              <td>{{ e.action }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="5"><div class="empty-state">رویداد اتصالی برای این کاربر در access log نیست.</div></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">سفارش‌ها</span></div>
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead><tr><th>#</th><th>پلن</th><th>مبلغ</th><th>وضعیت</th><th>روش</th><th>زمان</th></tr></thead>
+          <tbody>
+            {% for o in orders %}
+            <tr>
+              <td><a href="{% url 'panel:order_detail' o.id %}">#{{ o.id|fa }}</a></td>
+              <td>{{ o.plan }}{% if o.kind %} · {{ o.kind }}{% endif %}{% if o.quantity and o.quantity != 1 %} × {{ o.quantity|fa }}{% endif %}{% if o.extra_gb %} +{{ o.extra_gb|fa }}گیگ{% endif %}</td>
+              <td>{{ o.amount|toman }}</td>
+              <td>{{ o.status|fa_status }}{% if o.refunded %} · ریفاند{% endif %}</td>
+              <td>{{ o.method|fa_pay_method }}</td>
+              <td>{{ o.created_at }}</td>
+            </tr>
+            <tr>
+              <td colspan="6" class="text-muted">
+                کانفیگ: <span dir="ltr">{% for n in o.config_names %}{{ n }}{% if not forloop.last %} ، {% endif %}{% empty %}{{ o.renew_username }}{% endfor %}</span>
+                · تخفیف: {{ o.discount_code }}
+                · سرور: {{ o.server_id }}
+                · نماینده: {{ o.reseller_user_id }}
+                · معرف سفارش: {{ o.referral_user_id }}
+                {% if o.receipt_file %} · رسید: {{ o.receipt_file }}{% endif %}
+                {% if o.receipt_note %} · یادداشت رسید: {{ o.receipt_note }}{% endif %}
+                {% if o.admin_note %} · یادداشت ادمین: {{ o.admin_note }}{% endif %}
+                {% if o.reviewed_at != '—' %} · بررسی: {{ o.reviewed_at }} توسط {{ o.reviewed_by }}{% endif %}
+              </td>
+            </tr>
+            {% empty %}<tr><td colspan="6"><div class="empty-state">سفارشی نیست.</div></td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">پرداخت‌ها</span></div>
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead><tr><th>سفارش</th><th>نوع</th><th>وضعیت</th><th>پیگیری</th><th>زمان</th></tr></thead>
+          <tbody>
+            {% for p in payments %}
+            <tr>
+              <td>#{{ p.order_id|fa }}</td>
+              <td>{{ p.type|fa_pay_type }}</td>
+              <td>{{ p.status|fa_status }}</td>
+              <td dir="ltr">{{ p.reference_id }}</td>
+              <td>{{ p.created_at }}</td>
+            </tr>
+            {% empty %}<tr><td colspan="5"><div class="empty-state">پرداختی نیست.</div></td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">فاکتور و بازگشت وجه</span></div>
+      <div class="card-body">
+        {% for inv in invoices %}
+        <div class="detail-row"><span class="detail-label">فاکتور {{ inv.number }}</span><span class="detail-value">سفارش #{{ inv.order_id|fa }} · {{ inv.created_at }}</span></div>
+        {% empty %}<div class="empty-state">فاکتوری نیست.</div>{% endfor %}
+        {% for r in refunds %}
+        <div class="detail-row"><span class="detail-label">ریفاند سفارش #{{ r.order_id|fa }}</span><span class="detail-value">{{ r.amount|toman }} تومان · {{ r.admin }} · {{ r.reason }} · {{ r.created_at }}</span></div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">کیف پول</span></div>
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead><tr><th>زمان</th><th>مبلغ</th><th>نوع</th><th>شرح</th></tr></thead>
+          <tbody>
+            {% for w in wallet_rows %}
+            <tr>
+              <td>{{ w.when }}</td>
+              <td>{{ w.amount|toman }}</td>
+              <td>{{ w.kind }}</td>
+              <td>{{ w.description }}</td>
+            </tr>
+            {% empty %}<tr><td colspan="4"><div class="empty-state">گردش کیف پول ثبت نشده.</div></td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">دعوت و پاداش</span></div>
+      <div class="card-body">
+        {% for u in invitees %}
+        <div class="detail-row"><span class="detail-label" dir="ltr">{{ u.user_id }}</span><span class="detail-value">{{ u.first_name }} · {{ u.username }} · {{ u.created_at }}</span></div>
+        {% empty %}<div class="empty-state">دعوت‌شده‌ای ثبت نشده.</div>{% endfor %}
+      </div>
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead><tr><th>نقش</th><th>سفارش</th><th>مبلغ</th><th>درصد</th><th>زمان</th></tr></thead>
+          <tbody>
+            {% for r in referral_rows %}
+            <tr>
+              <td>{{ r.role }}</td>
+              <td>#{{ r.order_id|fa }}</td>
+              <td>{{ r.amount|toman }}</td>
+              <td>{{ r.percent|fa }}٪</td>
+              <td>{{ r.when }}</td>
+            </tr>
+            {% empty %}<tr><td colspan="5"><div class="empty-state">پاداش دعوتی نیست.</div></td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">هدیه حجمی</span></div>
+      <div class="card-body">
+        {% for g in gift_rows %}
+        <div class="detail-row"><span class="detail-label">{{ g.campaign }} · {{ g.gb|fa }} گیگ · {{ g.status }}</span><span class="detail-value">{{ g.applied }} · {{ g.created_at }}{% if g.claimed_at != '—' %} · دریافت {{ g.claimed_at }}{% endif %}</span></div>
+        {% empty %}<div class="empty-state">هدیه‌ای ثبت نشده.</div>{% endfor %}
+      </div>
+    </div>
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">پیام‌های ربات به کاربر</span></div>
+      <div class="card-body">
+        {% for m in messages %}
+        <div class="detail-row"><span class="detail-label">{{ m.when }} · {{ m.kind }} · {{ m.status }} · {{ m.actor }}</span><span class="detail-value">{{ m.preview|default:"—" }}{% if m.error %} · {{ m.error }}{% endif %}</span></div>
+        {% empty %}<div class="empty-state">پیامی ثبت نشده.</div>{% endfor %}
+      </div>
+    </div>
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">تیکت‌ها</span></div>
+      <div class="card-body">
+        {% for t in tickets %}
+        <div class="detail-row"><span class="detail-label">#{{ t.id|fa }} · {{ t.status|fa_status }}</span><span class="detail-value">{{ t.subject }} · {{ t.created_at }}</span></div>
+        {% empty %}<div class="empty-state">تیکتی نیست.</div>{% endfor %}
+        {% for m in ticket_messages %}
+        <div class="detail-row"><span class="detail-label">تیکت #{{ m.ticket_id|fa }} · {{ m.sender }} · {{ m.when }}</span><span class="detail-value">{{ m.body }}</span></div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">هشدارهای ارسال‌شده</span></div>
+      <div class="card-body">
+        {% for a in alerts %}
+        <div class="detail-row"><span class="detail-label">{{ a.sent_on }} · {{ a.kind }}</span><span class="detail-value">{{ a.cycle_key }}</span></div>
+        {% empty %}<div class="empty-state">هشداری ثبت نشده.</div>{% endfor %}
+      </div>
+    </div>
+
+    <div class="card mb-24">
+      <div class="card-header"><span class="card-title">اقدام ادمین روی این کاربر</span></div>
+      <div class="card-body">
+        {% for a in admin_actions %}
+        <div class="detail-row"><span class="detail-label">{{ a.when }} · {{ a.admin }}{% if a.ip %} · {{ a.ip }}{% endif %}</span><span class="detail-value">{{ a.action }} {% if a.detail %}— {{ a.detail }}{% endif %}</span></div>
+        {% empty %}<div class="empty-state">اقدامی ثبت نشده.</div>{% endfor %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><span class="card-title">یادداشت‌ها</span></div>
+      <div class="card-body">
+        {% for n in notes %}
+        <div class="detail-row"><span class="detail-label">{{ n.when }} · {{ n.admin }}</span><span class="detail-value">{{ n.body }}</span></div>
+        {% empty %}<div class="empty-state">یادداشتی نیست.</div>{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

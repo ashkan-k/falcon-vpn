@@ -11,6 +11,9 @@
       <p class="page-subtitle" dir="ltr">{% if bot_user.username %}@{{ bot_user.username }} · {% endif %}{{ bot_user.user_id }}</p>
     </div>
     <div class="page-actions">
+      {% if is_manager %}
+      <a class="btn btn-outline btn-sm" href="{% url 'panel:logs_user' bot_user.user_id %}">لاگ‌ها</a>
+      {% endif %}
       <a class="btn btn-outline btn-sm" href="{% url 'panel:user_edit' bot_user.user_id %}">ویرایش</a>
       <form method="post" action="{% url 'panel:user_delete' bot_user.user_id %}" data-swal-confirm="کاربر {{ bot_user.user_id }} برای همیشه حذف شود؟">
         {% csrf_token %}

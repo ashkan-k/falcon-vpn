@@ -1,0 +1,82 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | لاگ‌ها{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">لاگ‌ها</h1>
+    <p class="page-subtitle">فهرست کامل اطلاعاتی که از هر کاربر قابل ثبت است؛ محتوای سایت‌ها و تاریخچه مرورگر اینجا نیست</p>
+  </div>
+</div>
+
+<div class="list-stats">
+  <div class="list-stat-card"><div class="list-stat-label">کل کاربران</div><div class="list-stat-value">{{ total_users|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">با کانفیگ VPN</div><div class="list-stat-value">{{ with_vpn|fa }}</div></div>
+</div>
+
+<div class="card mb-24">
+  <div class="card-header"><span class="card-title">چه اطلاعاتی از کاربر ثبت می‌شود</span></div>
+  <div class="card-body">
+    <p>این بخش فقط متادیتای عملیاتی را نگه می‌دارد: هویت تلگرام، فعالیت داخل ربات و پنل، وضعیت اشتراک مرزبان، حجم مصرف، آخرین آنلاین، و اگر access log روشن باشد IP و دامنه مقصد اتصال. آدرس کامل صفحه، محتوای HTTPS، چت و تاریخچه گوشی قابل ثبت نیست.</p>
+  </div>
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead><tr><th>گروه</th><th>مورد</th><th>وضعیت</th><th>توضیح</th></tr></thead>
+      <tbody>
+        {% for item in catalog %}
+        <tr>
+          <td>{{ item.group }}</td>
+          <td>{{ item.name }}</td>
+          <td>
+            {% if item.available == 'yes' %}<span class="badge badge-success">ثبت می‌شود</span>
+            {% elif item.available == 'partial' %}<span class="badge badge-info">ناقص / مشروط</span>
+            {% else %}<span class="badge badge-muted">قابل ثبت نیست</span>{% endif %}
+          </td>
+          <td>{{ item.note }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="filter-card">
+  <form method="get" class="filter-form">
+    <div class="filter-search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input class="search-input" name="q" value="{{ q }}" placeholder="جستجو: آیدی، یوزرنیم، نام یا کانفیگ">
+    </div>
+    <button class="btn btn-primary btn-sm" type="submit">جستجو</button>
+  </form>
+</div>
+
+<div class="card">
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>کاربر</th>
+          <th>تلگرام</th>
+          <th>کانفیگ</th>
+          <th>عضویت</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in page_obj %}
+        <tr>
+          <td>{{ u.display_name }}</td>
+          <td dir="ltr">{{ u.user_id }}{% if u.username %} · @{{ u.username }}{% endif %}</td>
+          <td dir="ltr">{{ u.marzban_username|default:"—" }}</td>
+          <td>{{ u.created_at|jdate }}</td>
+          <td><a class="btn btn-outline btn-sm" href="{% url 'panel:logs_user' u.user_id %}">مشاهده لاگ</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5"><div class="empty-state">کاربری پیدا نشد.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% include "panel/includes/pagination.html" %}
+{% endblock %}

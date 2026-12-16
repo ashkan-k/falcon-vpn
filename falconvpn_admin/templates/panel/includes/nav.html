@@ -58,6 +58,10 @@
   <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
   <span>گزارش فعالیت</span>
 </a>
+<a class="sidebar-nav-item {% if active_menu == 'logs' %}active{% endif %}" href="{% url 'panel:logs' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
+  <span>لاگ‌ها</span>
+</a>
 {% endif %}
 <a class="sidebar-nav-item {% if active_menu == 'broadcast' %}active{% endif %}" href="{% url 'panel:broadcast' %}">
   <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M3 11l18-8v18l-18-8z"/><path d="M11 11v6"/></svg></span>

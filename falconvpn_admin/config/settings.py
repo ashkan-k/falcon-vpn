@@ -148,6 +148,9 @@ GUIDE_SECRET = os.getenv("GUIDE_SECRET", "falcon-guide-dev-secret")
 MARZBAN_URL = os.getenv("MARZBAN_URL", "")
 MARZBAN_USERNAME = os.getenv("MARZBAN_USERNAME", "")
 MARZBAN_PASSWORD = os.getenv("MARZBAN_PASSWORD", "")
+# فقط خواندن لاگ عملیاتی؛ مسیر خالی یعنی جستجوی پیش‌فرض روی سرور
+MARZBAN_DB_PATH = os.getenv("MARZBAN_DB_PATH", "/var/lib/marzban/db.sqlite3")
+XRAY_ACCESS_LOG = os.getenv("XRAY_ACCESS_LOG", "/var/log/xray/access.log")
 
 # عنوان پنل ادمین Django (مسیر /falcon/admin/)
 ADMIN_SITE_HEADER = "Falcon VPN"

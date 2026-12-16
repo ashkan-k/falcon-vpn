@@ -62,6 +62,11 @@
         <i class="fi fi-rs-time-past"></i><span class="title">گزارش فعالیت</span>
       </a>
     </li>
+    <li class="nav-item {% if active_menu == 'logs' %}active{% endif %}">
+      <a class="sub-item" href="{% url 'panel:logs' %}">
+        <i class="fi fi-rs-document"></i><span class="title">لاگ‌ها</span>
+      </a>
+    </li>
     {% endif %}
     <li class="nav-item {% if active_menu == 'broadcast' %}active{% endif %}">
       <a class="sub-item" href="{% url 'panel:broadcast' %}">

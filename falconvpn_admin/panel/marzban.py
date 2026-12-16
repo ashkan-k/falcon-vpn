@@ -65,6 +65,7 @@ class SyncMarzban:
         self.username = getattr(settings, "MARZBAN_USERNAME", "") or ""
         self.password = getattr(settings, "MARZBAN_PASSWORD", "") or ""
         self.token: Optional[str] = None
+        self._login_failed = False
         self.sale_tag = SALE_INBOUND_TAG
         self.inbounds = {"vless": [self.sale_tag]}
 
@@ -104,7 +105,12 @@ class SyncMarzban:
     def _ensure(self) -> bool:
         if self.token:
             return True
-        return self.login()
+        if self._login_failed:
+            return False
+        ok = self.login()
+        if not ok:
+            self._login_failed = True
+        return ok
 
     def _load_inbounds(self) -> None:
         try:
@@ -140,6 +146,24 @@ class SyncMarzban:
                 return resp.json()
         except Exception as exc:
             logger.error("get_user error: %s", exc)
+        return None
+
+    def get_user_usage(self, username: str) -> Optional[dict]:
+        """مصرف تجمیعی کاربر به تفکیک نود؛ تاریخچهٔ سایت برنمی‌گرداند."""
+        if not self._ensure():
+            return None
+        try:
+            resp = requests.get(
+                self._api(f"/api/user/{username}/usage"),
+                headers=self._headers(),
+                timeout=20,
+                verify=False,
+                allow_redirects=True,
+            )
+            if resp.status_code == 200:
+                return resp.json()
+        except Exception as exc:
+            logger.error("get_user_usage error: %s", exc)
         return None
 
     def create_user(
