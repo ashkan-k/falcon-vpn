@@ -529,6 +529,35 @@ class OutboundMessageBatch(models.Model):
         ordering = ["-created_at"]
 
 
+class MarketingCampaign(models.Model):
+    """لینک ردیابی منبع ورود: t.me/<bot>?start=src_<code>"""
+
+    CHANNEL_CHOICES = [
+        ("telegram_channel", "کانال / گروه تلگرام"),
+        ("telegram_ads", "تبلیغات تلگرام"),
+        ("google", "گوگل (جستجو و سئو)"),
+        ("google_ads", "تبلیغات گوگل"),
+        ("instagram", "اینستاگرام"),
+        ("youtube", "یوتیوب"),
+        ("website", "وب‌سایت"),
+        ("influencer", "اینفلوئنسر / پیج تبلیغاتی"),
+        ("sms", "پیامک"),
+        ("other", "سایر"),
+    ]
+
+    code = models.CharField(max_length=40, unique=True)
+    title = models.CharField(max_length=120)
+    channel = models.CharField(max_length=32, choices=CHANNEL_CHOICES, default="other")
+    note = models.CharField(max_length=255, blank=True, default="")
+    is_active = models.BooleanField(default=True)
+    created_by = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "panel_marketing_campaign"
+        ordering = ["-created_at"]
+
+
 class OutboundMessageLog(models.Model):
     """لاگ هر پیام خروجی به یک کاربر تلگرام."""
 

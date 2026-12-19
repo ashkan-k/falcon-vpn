@@ -42,6 +42,11 @@
     </li>
     {% endif %}
     {% if is_manager %}
+    <li class="nav-item {% if active_menu == 'acquisition' %}active{% endif %}">
+      <a class="sub-item" href="{% url 'panel:acquisition' %}">
+        <i class="fi fi-rs-chart-line-up"></i><span class="title">منابع ورود کاربران</span>
+      </a>
+    </li>
     <li class="nav-item {% if active_menu == 'discounts' %}active{% endif %}">
       <a class="sub-item" href="{% url 'panel:discounts' %}">
         <i class="fi fi-rs-badge-percent"></i><span class="title">کد تخفیف</span>

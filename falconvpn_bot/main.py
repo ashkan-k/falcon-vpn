@@ -264,8 +264,11 @@ def main() -> None:
     )
     app.add_error_handler(on_error)
 
+    from handlers.attribution import capture_start_source
     from handlers.gates import maintenance_gate
 
+    # منبع ورود باید حتی در حالت تعمیر و قبل از ساخت کاربر در /start ثبت شود
+    app.add_handler(TypeHandler(Update, capture_start_source), group=-2)
     # قبل از همهٔ هندلرها: حالت تعمیر کل ربات را برای غیر ادمین قفل می‌کند
     app.add_handler(TypeHandler(Update, maintenance_gate), group=-1)
 

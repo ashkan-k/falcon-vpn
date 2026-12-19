@@ -41,6 +41,7 @@
         <div class="detail-row"><span class="detail-label">سفارش‌های موفق</span><span class="detail-value">{{ stats.paid|fa }} مورد</span></div>
         <div class="detail-row"><span class="detail-label">مجموع خرید</span><span class="detail-value">{{ stats.spent|toman }} تومان</span></div>
         <div class="detail-row"><span class="detail-label">موجودی کیف پول</span><span class="detail-value"><b>{{ bot_user.wallet_balance|default:0|toman }} تومان</b></span></div>
+        <div class="detail-row"><span class="detail-label">منبع ورود</span><span class="detail-value"><span class="source-dot" style="background:{{ acquisition.color }}"></span>{{ acquisition.label }}{% if acquisition.campaign_title %} — {{ acquisition.campaign_title }}{% endif %}{% if acquisition.campaign_code %} <code dir="ltr">{{ acquisition.campaign_code }}</code>{% endif %}</span></div>
         <div class="detail-row"><span class="detail-label">معرف</span><span class="detail-value" dir="ltr">{{ bot_user.referred_by|default:"—" }}</span></div>
         <div class="detail-row"><span class="detail-label">کد دعوت</span><span class="detail-value" dir="ltr">ref_{{ bot_user.user_id }}</span></div>
         <div class="detail-row"><span class="detail-label">درصد دعوت</span><span class="detail-value">{% if bot_user.referral_percent != None %}{{ bot_user.referral_percent|fa }}٪ (اختصاصی){% else %}عمومی{% endif %}</span></div>

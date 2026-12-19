@@ -1,0 +1,200 @@
+{% extends "panel/base.html" %}
+{% load jalali_tags %}
+{% block title %}Falcon VPN | منابع ورود کاربران{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">منابع ورود کاربران</h1>
+    <p class="page-subtitle">هر کاربر جدید از کجا وارد ربات شده و کدام منبع بیشتر کاربر و خرید آورده است</p>
+  </div>
+</div>
+
+<div class="tabs acq-periods">
+  {% for value, label in period_choices %}
+  <a class="tab-item {% if value == days %}active{% endif %}" href="?days={{ value }}{% if report.source_filter %}&source={{ report.source_filter }}{% endif %}">{{ label }}</a>
+  {% endfor %}
+</div>
+
+<div class="list-stats">
+  <div class="list-stat-card"><div class="list-stat-label">کاربر جدید در این بازه</div><div class="list-stat-value">{{ report.total|fa }}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">با منبع مشخص</div><div class="list-stat-value">{{ report.tracked|fa }} <small>({{ report.tracked_share|fa }}٪)</small></div></div>
+  <div class="list-stat-card"><div class="list-stat-label">پربازده‌ترین منبع</div><div class="list-stat-value acq-top">{% if report.top_source %}<span class="source-dot" style="background:{{ report.top_source.color }}"></span>{{ report.top_source.label }} <small>({{ report.top_source.users|fa }})</small>{% else %}—{% endif %}</div></div>
+  <div class="list-stat-card"><div class="list-stat-label">خریدار شده‌اند</div><div class="list-stat-value">{{ report.buyers|fa }} <small>({{ report.conversion|fa }}٪)</small></div></div>
+  <div class="list-stat-card"><div class="list-stat-label">خرید این کاربران</div><div class="list-stat-value">{{ report.revenue|toman }} <small>تومان</small></div></div>
+</div>
+
+<div class="card mb-24">
+  <div class="card-header"><span class="card-title">سهم هر منبع</span></div>
+  <div class="table-wrapper">
+    <table class="data-table acq-sources">
+      <thead><tr><th>منبع</th><th class="acq-share-col">سهم از کاربران جدید</th><th>کاربر</th><th>خریدار</th><th>نرخ تبدیل</th><th>مبلغ خرید</th><th></th></tr></thead>
+      <tbody>
+        {% for row in report.sources %}
+        <tr class="{% if row.key == report.source_filter %}is-selected{% endif %}">
+          <td><span class="source-dot" style="background:{{ row.color }}"></span>{{ row.label }}</td>
+          <td class="acq-share-col">
+            <div class="acq-share">
+              <div class="progress-bar"><div class="progress-fill" style="width:{{ row.share|stringformat:'s' }}%;background:{{ row.color }}"></div></div>
+              <span>{{ row.share|fa }}٪</span>
+            </div>
+          </td>
+          <td>{{ row.users|fa }}</td>
+          <td>{{ row.buyers|fa }}</td>
+          <td>{{ row.conversion|fa }}٪</td>
+          <td>{{ row.revenue|toman }}</td>
+          <td><a class="btn btn-outline btn-sm" href="?days={{ days }}&source={{ row.key }}#acq-users">کاربران</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7"><div class="empty-state">در این بازه کاربر جدیدی ثبت نشده است.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if report.legacy %}
+  <div class="card-body acq-hint">«قبل از فعال‌سازی ردیابی» یعنی کاربرانی که پیش از راه‌اندازی این بخش عضو شده‌اند و منبعشان ثبت نشده است.</div>
+  {% endif %}
+</div>
+
+<div class="card mb-24">
+  <div class="card-header"><span class="card-title">ساخت لینک ردیابی</span></div>
+  <div class="card-body">
+    <p class="acq-hint mb-16">تلگرام مبدأ کاربر را به ربات نمی‌گوید؛ برای هر جایی که تبلیغ می‌کنید (گوگل، اینستاگرام، کانال، تبلیغات و…) یک لینک جدا بسازید و همان را آنجا بگذارید. هر کس با آن لینک ربات را استارت کند به همان منبع نسبت داده می‌شود. نمونه: <code dir="ltr">{{ link_example }}</code></p>
+    <form method="post" action="{% url 'panel:campaign_create' %}" class="form-row">{% csrf_token %}
+      <input type="hidden" name="days" value="{{ days }}">
+      <div class="form-group"><label class="form-label">عنوان</label><input class="form-input" name="title" maxlength="120" required placeholder="مثلاً استوری اینستاگرام دی‌ماه"></div>
+      <div class="form-group"><label class="form-label">کد لینک (انگلیسی)</label><input class="form-input" name="code" dir="ltr" maxlength="40" required pattern="[a-zA-Z][a-zA-Z0-9_\-]{1,39}" placeholder="insta_story"></div>
+      <div class="form-group"><label class="form-label">منبع</label>
+        <select class="form-select" name="channel">
+          {% for value, label in channel_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="form-group"><label class="form-label">یادداشت</label><input class="form-input" name="note" maxlength="255"></div>
+      <div class="form-group" style="align-self:end"><button class="btn btn-primary" type="submit">ساخت لینک</button></div>
+    </form>
+  </div>
+</div>
+
+<div class="card mb-24">
+  <div class="card-header"><span class="card-title">کمپین‌ها و لینک‌ها</span></div>
+  <div class="table-wrapper">
+    <table class="data-table acq-campaigns">
+      <thead><tr><th>کمپین</th><th>منبع</th><th>لینک</th><th title="تعداد کل استارت با این لینک در این بازه">کلیک</th><th>کاربر جدید</th><th title="کاربر قدیمی که دوباره با این لینک آمده">بازگشتی</th><th>خریدار</th><th>نرخ تبدیل</th><th>مبلغ خرید</th><th class="col-actions">عملیات</th></tr></thead>
+      <tbody>
+        {% for row in report.campaigns %}
+        <tr>
+          <td>
+            <strong>{{ row.title }}</strong>
+            {% if row.campaign and not row.campaign.is_active %}<span class="badge badge-muted">بایگانی</span>{% endif %}
+            {% if row.campaign.note %}<div class="text-muted acq-note">{{ row.campaign.note }}</div>{% endif %}
+          </td>
+          <td><span class="source-dot" style="background:{{ row.color }}"></span>{{ row.channel_label }}</td>
+          <td>
+            <div class="acq-link">
+              <input class="form-input" dir="ltr" readonly value="{{ row.link }}" aria-label="لینک {{ row.code }}">
+              <button class="btn btn-outline btn-sm js-copy" type="button" data-copy="{{ row.link }}">کپی</button>
+            </div>
+          </td>
+          <td>{{ row.clicks|fa }}</td>
+          <td>{{ row.users|fa }}</td>
+          <td>{{ row.returning|fa }}</td>
+          <td>{{ row.buyers|fa }}</td>
+          <td>{{ row.conversion|fa }}٪</td>
+          <td>{{ row.revenue|toman }}</td>
+          <td class="col-actions">
+            {% if row.campaign %}
+            <div class="table-actions">
+              <form method="post" action="{% url 'panel:campaign_toggle' row.campaign.id %}">{% csrf_token %}
+                <input type="hidden" name="days" value="{{ days }}">
+                <button class="btn-icon-only {% if row.campaign.is_active %}warn{% else %}success{% endif %}" type="submit" title="{% if row.campaign.is_active %}بایگانی (ردیابی ادامه دارد){% else %}فعال کردن{% endif %}">{% include "panel/includes/action_icons.html" with kind="power" %}</button>
+              </form>
+              <form method="post" action="{% url 'panel:campaign_delete' row.campaign.id %}" data-swal-confirm="کمپین «{{ row.title }}» حذف شود؟ آمار کاربرانی که با آن آمده‌اند باقی می‌ماند.">{% csrf_token %}
+                <input type="hidden" name="days" value="{{ days }}">
+                <button class="btn-icon-only danger" type="submit" title="حذف">{% include "panel/includes/action_icons.html" with kind="delete" %}</button>
+              </form>
+            </div>
+            {% else %}
+            <span class="text-muted" title="کاربرانی با این کد آمده‌اند ولی در پنل تعریف نشده است">کد <code dir="ltr">{{ row.code }}</code></span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="10"><div class="empty-state">هنوز لینک ردیابی نساخته‌اید.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card mb-24">
+  <div class="card-header"><span class="card-title">کاربر جدید روزانه به تفکیک منبع</span></div>
+  <div class="card-body">
+    {% for row in report.daily %}
+    <div class="acq-day">
+      <span class="acq-day-date">{{ row.day|jdate:"date" }}</span>
+      <div class="acq-day-bar">
+        {% for seg in row.segments %}<span class="acq-seg" style="width:{{ seg.width|stringformat:'s' }}%;background:{{ seg.color }}" title="{{ seg.label }}: {{ seg.count|fa }}"></span>{% endfor %}
+      </div>
+      <span class="acq-day-total">{{ row.total|fa }}</span>
+    </div>
+    {% empty %}
+    <div class="empty-state">داده‌ای برای نمایش نیست.</div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card" id="acq-users">
+  <div class="card-header">
+    <span class="card-title">کاربران جدید{% if report.source_filter %} — {{ report.source_filter_label }}{% endif %}</span>
+    {% if report.source_filter %}<a class="btn btn-outline btn-sm" href="?days={{ days }}#acq-users">نمایش همه</a>{% endif %}
+  </div>
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead><tr><th>کاربر</th><th>تلگرام</th><th>منبع</th><th>جزئیات</th><th>عضویت</th><th>خرید</th></tr></thead>
+      <tbody>
+        {% for u in report.recent %}
+        <tr>
+          <td><a href="{% url 'panel:user_detail' u.user_id %}">{{ u.name }}</a></td>
+          <td dir="ltr">{{ u.user_id }}{% if u.username %} · @{{ u.username }}{% endif %}</td>
+          <td><span class="source-dot" style="background:{{ u.color }}"></span>{{ u.source_label }}</td>
+          <td>
+            {% if u.campaign_title %}{{ u.campaign_title }}
+            {% elif u.source == 'referral' and u.referrer_id %}معرف: <a href="{% url 'panel:user_detail' u.referrer_id %}" dir="ltr">{{ u.referrer_id }}</a>
+            {% elif u.payload %}<code dir="ltr">{{ u.payload }}</code>
+            {% else %}—{% endif %}
+          </td>
+          <td>{{ u.created_at|jdate }}</td>
+          <td>{% if u.paid_orders %}{{ u.revenue|toman }} <small class="text-muted">({{ u.paid_orders|fa }} سفارش)</small>{% else %}—{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6"><div class="empty-state">کاربری پیدا نشد.</div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  document.addEventListener('click', function (event) {
+    var btn = event.target.closest('.js-copy');
+    if (!btn) return;
+    var text = btn.getAttribute('data-copy') || '';
+    var input = btn.parentNode.querySelector('input');
+    var show = function (label) {
+      btn.textContent = label;
+      setTimeout(function () { btn.textContent = 'کپی'; }, 1800);
+    };
+    var fallback = function () {
+      input.focus();
+      input.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      show(ok ? 'کپی شد ✓' : 'Ctrl+C');
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { show('کپی شد ✓'); }, fallback);
+    } else {
+      fallback();
+    }
+  });
+</script>
+{% endblock %}

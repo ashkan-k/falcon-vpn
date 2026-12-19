@@ -2597,3 +2597,21 @@ td .date-ltr,
   .acct-forms { grid-template-columns: 1fr; }
 }
 
+
+/* ============ Acquisition (منابع ورود کاربران) ============ */
+.source-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-left: 7px; vertical-align: middle; box-shadow: 0 0 0 1px rgba(15,23,42,0.08); }
+.acq-top { font-size: 15px; }
+.acq-hint { font-size: 12.5px; color: var(--text-muted); line-height: 1.9; }
+.acq-share-col { min-width: 180px; }
+.acq-share { display: flex; align-items: center; gap: 10px; }
+.acq-share .progress-bar { flex: 1; height: 8px; }
+.acq-share span { min-width: 44px; font-size: 12px; color: var(--text-secondary); }
+.acq-sources tr.is-selected { background: #f1f2ff; }
+.acq-link { display: flex; gap: 6px; align-items: center; min-width: 300px; }
+.acq-link .form-input { font-size: 12px; padding: 6px 10px; height: auto; }
+.acq-note { font-size: 12px; margin-top: 2px; }
+.acq-day { display: flex; align-items: center; gap: 12px; padding: 5px 0; }
+.acq-day-date { min-width: 92px; font-size: 12px; color: var(--text-secondary); }
+.acq-day-bar { flex: 1; display: flex; height: 14px; background: var(--border-light); border-radius: 7px; overflow: hidden; }
+.acq-seg { display: block; height: 100%; }
+.acq-day-total { min-width: 32px; font-size: 12px; font-weight: 600; text-align: left; }

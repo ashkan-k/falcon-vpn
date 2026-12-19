@@ -75,6 +75,32 @@ CREATE TABLE IF NOT EXISTS bot_settings (
 );
 """
 
+# منبع ورود کاربران — پنل (panel/acquisition.py) همین DDL را دارد
+ACQUISITION_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS user_acquisition (
+    user_id INTEGER PRIMARY KEY,
+    source_kind TEXT NOT NULL,
+    campaign_code TEXT NULL,
+    referrer_id INTEGER NULL,
+    start_payload TEXT NULL,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_acq_kind ON user_acquisition(source_kind);
+CREATE INDEX IF NOT EXISTS idx_acq_campaign ON user_acquisition(campaign_code);
+
+CREATE TABLE IF NOT EXISTS start_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    source_kind TEXT NOT NULL,
+    campaign_code TEXT NULL,
+    start_payload TEXT NULL,
+    is_new_user INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_start_events_campaign ON start_events(campaign_code, created_at);
+CREATE INDEX IF NOT EXISTS idx_start_events_created ON start_events(created_at);
+"""
+
 DEFAULT_PLANS = [
     # data_limit_gb=0 برای آزمایشی؛ حجم واقعی ۵۰۰MB در utils.plans_meta اعمال می‌شود
     ("plan_trial_500m", "تست رایگان ۵۰۰ مگابایت", 0, 3, 0, "🎁", 0),
@@ -268,6 +294,7 @@ class Database:
         await self._conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_wallet_tx_user ON wallet_transactions(user_id)"
         )
+        await self._conn.executescript(ACQUISITION_SCHEMA_SQL)
         await self._conn.commit()
         await self._seed_default_plans()
         await self._seed_catalog_plans()
@@ -585,6 +612,40 @@ class Database:
         )
         refreshed = await self.get_user(user_id)
         return bool(refreshed and int(refreshed.get("referred_by") or 0) == referrer_id)
+
+    async def record_start_source(self, user_id: int, source: dict) -> bool:
+        """قبل از ثبت‌نام صدا زده می‌شود؛ منبع فقط برای کاربر جدید ثبت می‌شود (اولین ورود).
+
+        خروجی True یعنی کاربر جدید بود. ورود دوبارهٔ کاربر قدیمی با لینک فقط در start_events می‌آید.
+        """
+        is_new = await self.get_user(user_id) is None
+        kind = source.get("kind") or "direct"
+        code = source.get("code")
+        payload = source.get("payload")
+        if is_new:
+            await self._execute(
+                """
+                INSERT OR IGNORE INTO user_acquisition
+                    (user_id, source_kind, campaign_code, referrer_id, start_payload)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (user_id, kind, code, source.get("referrer_id"), payload),
+            )
+        if is_new or payload:
+            await self._execute(
+                """
+                INSERT INTO start_events
+                    (user_id, source_kind, campaign_code, start_payload, is_new_user)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (user_id, kind, code, payload, 1 if is_new else 0),
+            )
+        return is_new
+
+    async def get_user_acquisition(self, user_id: int) -> Optional[dict]:
+        return await self._fetchone(
+            "SELECT * FROM user_acquisition WHERE user_id = ?", (user_id,)
+        )
 
     async def count_services(self, user_id: int) -> int:
         """تعداد سرویس‌های خریداری‌شده (با احتساب تعداد هر سفارش)."""

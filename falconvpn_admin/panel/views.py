@@ -23,6 +23,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .access import manager_required
+from .acquisition import user_source
 from .models import (
     AccountingSkip,
     BotSetting,
@@ -463,6 +464,7 @@ def user_detail(request, user_id: int):
                 "spent": int(paid_sum),
             },
             "live": live,
+            "acquisition": user_source(user_id),
             "notes": UserNote.objects.filter(user_id=user_id)[:20],
             "tags": list(UserTag.objects.filter(user_id=user_id).values_list("tag", flat=True)),
             "plans": Plan.objects.filter(is_active=True),

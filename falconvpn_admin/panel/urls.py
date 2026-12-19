@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import accounting_views, log_views, ops_views, views, wordpress_views
+from . import accounting_views, acquisition_views, log_views, ops_views, views, wordpress_views
 
 app_name = "panel"
 
@@ -76,6 +76,10 @@ urlpatterns = [
     path("password/", ops_views.password_change, name="password"),
     path("audit/", ops_views.audit_list, name="audit"),
     path("audit/<int:log_id>/", ops_views.audit_detail, name="audit_detail"),
+    path("acquisition/", acquisition_views.acquisition, name="acquisition"),
+    path("acquisition/campaigns/add/", acquisition_views.campaign_create, name="campaign_create"),
+    path("acquisition/campaigns/<int:campaign_id>/toggle/", acquisition_views.campaign_toggle, name="campaign_toggle"),
+    path("acquisition/campaigns/<int:campaign_id>/delete/", acquisition_views.campaign_delete, name="campaign_delete"),
     path("logs/", log_views.logs_list, name="logs"),
     path("logs/<int:user_id>/", log_views.logs_user, name="logs_user"),
     path("payment/zarinpal/", ops_views.zarinpal_callback, name="zarinpal_callback"),

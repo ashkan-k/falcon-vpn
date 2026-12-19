@@ -33,6 +33,10 @@
   <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
   <span>حسابداری</span>
 </a>
+<a class="sidebar-nav-item {% if active_menu == 'acquisition' %}active{% endif %}" href="{% url 'panel:acquisition' %}">
+  <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-6"/><path d="M15 8h5v5"/></svg></span>
+  <span>منابع ورود کاربران</span>
+</a>
 <a class="sidebar-nav-item {% if active_menu == 'plans' %}active{% endif %}" href="{% url 'panel:plans' %}">
   <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.27 6.96L12 12.01l8.73-5.05M12 22.08V12"/></svg></span>
   <span>پلن‌ها</span>

@@ -121,6 +121,8 @@ MEDIA_ROOT = Path(
 
 # توکن ربات برای ارسال همگانی از پنل
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
+# برای ساخت لینک‌های ردیابی کمپین (باید با BOT_USERNAME ربات یکی باشد)
+BOT_USERNAME = (os.getenv("BOT_USERNAME") or "FalconVPNs_bot").lstrip("@").strip()
 
 
 def _telegram_id_list(name: str) -> list[int]:
